@@ -15,7 +15,7 @@
       }
     }
   },
-  "permissions": ["activeTab", "dns", "storage"],
+  "permissions": ["activeTab", "dns", "scripting", "storage"],
   "host_permissions": ["https://api.ipwho.org/*"],
   "action": {
     "default_title": "Server location for this site",

@@ -7,9 +7,10 @@ class El {
   constructor(tag) { this.tag = tag; this.children = []; this.listeners = {}; this.className = ""; this._text = ""; this.hidden = false; this.value = ""; }
   set textContent(v) { this._text = String(v); this.children = []; }
   get textContent() { return this._text + this.children.map((c) => c.textContent).join(" | "); }
-  append(...n) { this.children.push(...n); }
-  replaceChildren(...n) { this._text = ""; this.children = n; }
+  append(...n) { for (const c of n) c.parent = this; this.children.push(...n); }
+  replaceChildren(...n) { this._text = ""; for (const c of n) c.parent = this; this.children = n; }
   addEventListener(t, f) { (this.listeners[t] ??= []).push(f); }
+  after(...n) { this.parent.children.splice(this.parent.children.indexOf(this) + 1, 0, ...n); }
   find(pred) { return pred(this) ? [this] : this.children.flatMap((c) => c.find(pred)); }
   fire(type) { for (const f of this.listeners[type] ?? []) f({ preventDefault() {} }); }
 }
@@ -153,6 +154,97 @@ test("CDN wording: tab site vs typed address; unknown and cloud networks are sho
     reset({ fetch: async () => reply(body(asn)) });
     await popup.main(async () => "https://example.org/");
     assert.doesNotMatch(shown(), /CDN \(/, String(asn));
+  }
+});
+
+test("Cloudflare location line: only for a tab's Cloudflare site, under the CDN note, nothing extra on failure", async () => {
+  const LINE = /Served from Cloudflare's Sydney \(SYD\) location\. This is the CDN location you reached, not the site's own server\./;
+  const asked = [];
+  const colo = (code) => async (host) => { asked.push(host); return code; };
+  reset({ fetch: async () => reply(body(13335)) });
+  await popup.main(async () => "https://example.org/", colo("SYD"));
+  assert.match(shown(), LINE);
+  assert.deepEqual(asked, ["example.org"]);
+  const t = shown();
+  assert.ok(t.indexOf("belongs to a CDN") < t.indexOf("Served from") && t.indexOf("Served from") < t.indexOf("IP address"), "line sits between the note and the rows");
+  // unknown code: the code itself
+  reset({ fetch: async () => reply(body(13335)) });
+  await popup.main(async () => "https://example.org/", colo("ZZZ"));
+  assert.match(shown(), /Served from Cloudflare's ZZZ location\./);
+  // failure, null, or a throw: nothing extra
+  for (const g of [colo(null), async () => { throw new Error("x"); }]) {
+    reset({ fetch: async () => reply(body(13335)) });
+    await popup.main(async () => "https://example.org/", g);
+    assert.doesNotMatch(shown(), /Served from/);
+    assert.match(shown(), /belongs to a CDN \(Cloudflare\)/);
+  }
+  // other CDNs and ordinary hosting: never asked
+  for (const asn of [20940, 54113, 16509, 7922]) {
+    asked.length = 0;
+    reset({ fetch: async () => reply(body(asn)) });
+    await popup.main(async () => "https://example.org/", colo("SYD"));
+    assert.deepEqual(asked, [], String(asn));
+    assert.doesNotMatch(shown(), /Served from/);
+  }
+  // typed Cloudflare address and an IP-literal tab: never asked
+  asked.length = 0;
+  reset({ fetch: async () => reply(body(13335)) });
+  await popup.lookupTyped("1.1.1.1");
+  await popup.main(async () => "https://1.1.1.1/", colo("SYD"));
+  assert.deepEqual(asked, []);
+  assert.doesNotMatch(shown(), /Served from/);
+  // nothing new goes to the API: the only request is the one IP lookup
+  reset({ fetch: async () => reply(body(13335)) });
+  await popup.main(async () => "https://example.org/", colo("SYD"));
+  assert.equal(state.calls.length, 1);
+  assert.match(state.calls[0].url, /^https:\/\/api\.ipwho\.org\/ip\//);
+});
+
+test("default wiring: the real activeTabColo runs through scripting.executeScript for a Cloudflare tab", async () => {
+  const realTabs = browser.tabs, realScripting = browser.scripting;
+  const ran = [];
+  browser.tabs = { query: async () => [{ id: 4, url: "https://example.org/" }] };
+  browser.scripting = { executeScript: async (o) => { ran.push(o); return [{ result: "MEL" }]; } };
+  try {
+    reset({ fetch: async () => reply(body(13335)) });
+    await popup.main(async () => "https://example.org/");
+    assert.match(shown(), /Served from Cloudflare's Melbourne \(MEL\) location\./);
+    assert.equal(ran.length, 1);
+    assert.deepEqual(ran[0].target, { tabId: 4 });
+    reset({ fetch: async () => reply(body(54113)) });
+    await popup.main(async () => "https://example.org/");
+    assert.equal(ran.length, 1, "other CDNs are never asked");
+  } finally {
+    browser.tabs = realTabs; browser.scripting = realScripting;
+  }
+});
+
+test("a newer lookup is not overdrawn by a slow Cloudflare location", async () => {
+  const slow = defer();
+  reset({ fetch: async () => reply(body(13335)) });
+  const tab = popup.main(async () => "https://example.org/", () => slow.promise);
+  await new Promise((r) => setTimeout(r, 10));
+  await popup.lookupTyped("9.9.9.9");
+  slow.resolve("SYD");
+  await tab;
+  assert.doesNotMatch(shown(), /Served from/);
+  assert.match(shown(), /^9\.9\.9\.9/);
+});
+
+test("activeTabColo: asks only the active tab, and only if it is still on the shown host", async () => {
+  const realTabs = browser.tabs, realScripting = browser.scripting;
+  const ran = [];
+  browser.scripting = { executeScript: async (o) => { ran.push(o.target); return [{ result: "SYD" }]; } };
+  try {
+    browser.tabs = { query: async () => [{ id: 4, url: "https://example.org/page" }] };
+    assert.equal(await popup.activeTabColo("example.org"), "SYD");
+    assert.deepEqual(ran, [{ tabId: 4 }]);
+    assert.equal(await popup.activeTabColo("other.example"), null, "tab moved to another host");
+    assert.equal(ran.length, 1);
+    browser.tabs = { query: async () => [] };
+    assert.equal(await popup.activeTabColo("example.org"), null);
+  } finally {
+    browser.tabs = realTabs; browser.scripting = realScripting;
   }
 });
 

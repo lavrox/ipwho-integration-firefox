@@ -1,4 +1,5 @@
 import { cdnName } from "../lib/cdn.js";
+import { coloFromTab, coloLine } from "../lib/trace.js";
 import {
   CACHE_TTL_MS,
   FREE_KEY_LABEL,
@@ -64,6 +65,7 @@ function note(text) {
 
 function show(heading, d, { site }) {
   clear();
+  let bannerEl = null;
   const cdn = cdnName(d.asnNumber);
   const h = document.createElement("h1");
   h.textContent = heading;
@@ -76,6 +78,7 @@ function show(heading, d, { site }) {
     );
     banner.className = "banner";
     app.append(banner);
+    bannerEl = banner;
   }
   const dl = document.createElement("dl");
   row(dl, "IP address", d.ip, { mono: true });
@@ -89,7 +92,7 @@ function show(heading, d, { site }) {
   row(dl, "ASN", d.asn);
   row(dl, "Network", d.network);
   app.append(dl);
-  if (cdn) return;
+  if (cdn) return { cdn, banner: bannerEl };
   if (!d.country && !d.city && !d.region) {
     app.append(
       note("IPWho.org has no location for this address. That can happen when a network uses one address in many places at once, as many content delivery networks do."),
@@ -100,6 +103,7 @@ function show(heading, d, { site }) {
       note("The address your browser resolves for this site now. If the site uses a content delivery network, this is the network's server, not the site's own. Sites that use many servers can also answer from a different one."),
     );
   }
+  return { cdn: null, banner: null };
 }
 
 async function cached(ip) {
@@ -133,6 +137,16 @@ async function remember(ip, value) {
 export async function activeTabUrl() {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   return tab && tab.url ? tab.url : null;
+}
+
+/**
+ * Cloudflare location for the tab, only if it is still on `host`. Needs the "scripting" permission
+ * plus the activeTab grant from the toolbar click; no host permission for other sites is requested.
+ */
+export async function activeTabColo(host) {
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  if (!tab || tab.id == null || hostFromUrl(tab.url) !== host) return null;
+  return coloFromTab(tab.id);
 }
 
 const NO_KEY_TEXT = "Add your IPWho.org API key to see where this site is hosted.";
@@ -197,18 +211,30 @@ function lookupOnce(ip, apiKey) {
   return p;
 }
 
+/**
+ * Draw a result. For a tab's site on Cloudflare's network, then add one line with the Cloudflare
+ * location the browser reached. If that lookup fails, nothing extra is shown.
+ */
+async function render(heading, value, site, live, getColo) {
+  const { cdn, banner } = show(heading, value, { site });
+  if (!site || cdn !== "Cloudflare" || !banner || !getColo) return;
+  const code = await getColo(heading).catch(() => null);
+  const line = code ? coloLine(code) : null;
+  if (line && live()) banner.after(note(line));
+}
+
 /** Look one public IP up (cache first) and show it, unless a newer lookup has started. `site` is true when the IP came from a tab's hostname. */
-async function lookupAndShow(heading, ip, apiKey, site, live) {
+async function lookupAndShow(heading, ip, apiKey, site, live, getColo = null) {
   const hit = await cached(ip);
   if (!live()) return;
   if (hit) {
-    show(heading, hit, { site });
+    await render(heading, hit, site, live, getColo);
     return;
   }
   try {
     const value = await lookupOnce(ip, apiKey);
     await remember(ip, value);
-    if (live()) show(heading, value, { site });
+    if (live()) await render(heading, value, site, live, getColo);
   } catch (err) {
     if (live()) message(err && err.message ? err.message : "Something went wrong with the lookup.", { error: true });
   }
@@ -216,17 +242,17 @@ async function lookupAndShow(heading, ip, apiKey, site, live) {
 
 const SOMETHING_WRONG = "Something went wrong. Close the popup and try again.";
 
-export async function main(getUrl = activeTabUrl) {
+export async function main(getUrl = activeTabUrl, getColo = activeTabColo) {
   const mine = ++run;
   const live = () => mine === run;
   try {
-    await mainSteps(getUrl, live);
+    await mainSteps(getUrl, live, getColo);
   } catch {
     if (live()) message(SOMETHING_WRONG, { error: true });
   }
 }
 
-async function mainSteps(getUrl, live) {
+async function mainSteps(getUrl, live, getColo) {
   await purgeExpired();
   if (!live()) return;
   const apiKey = await savedKey();
@@ -268,7 +294,7 @@ async function mainSteps(getUrl, live) {
     return;
   }
 
-  await lookupAndShow(host, ip, apiKey, host !== ip, live);
+  await lookupAndShow(host, ip, apiKey, host !== ip, live, getColo);
 }
 
 /** The "Look up any IP" box: public IP addresses only, typed by the user. */
