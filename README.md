@@ -1,0 +1,75 @@
+# IPWho.org Server Location for Firefox
+
+A small Firefox add-on that answers one question: **where is the server behind this website?**
+Click the toolbar button and it shows the IP address, country, city, ASN and network name for the site in your current tab, using the [IPWho.org](https://ipwho.org) IP geolocation API.
+
+It is deliberately simple: one popup, one settings page, no background process, no page access.
+
+| Shown | Example |
+|---|---|
+| IP address | `76.102.11.203` |
+| Country | `United States (US)` |
+| City | `Los Altos, California` |
+| ASN | `AS7922` |
+| Network | `Comcast Cable Communications, LLC` |
+
+Location and network data only. The add-on does not show or request security or connection-type information.
+Country, region and city can be missing for some addresses (for example addresses a network uses in many places at once); the popup then says "Not available" and explains why.
+
+## Use it
+
+1. Get an API key from [IPWho.org](https://ipwho.org) (there is a free plan).
+2. Install the add-on, open its **Settings** page and paste your key.
+3. Open any website, click the toolbar button.
+
+Each popup opens makes at most one lookup, and none for a site you looked up in the last 10 minutes. Private and local addresses are never sent.
+
+## What is sent, and where
+
+See [PRIVACY.md](PRIVACY.md). In short: only the site's IP address, plus your own API key in the `X-API-Key` header, goes to `api.ipwho.org`, and only when you click the button.
+
+## Permissions
+
+| Permission | Why |
+|---|---|
+| `activeTab` | Read the address of the tab you clicked the button on, only at that moment. |
+| `dns` | Ask Firefox for the IP address of that site's hostname. |
+| `storage` | Keep your API key (and a 10 minute in-memory result cache). |
+| `https://api.ipwho.org/*` | Call the IPWho.org API. |
+
+No content scripts, no background page, no remote code.
+
+## Known limits
+
+- The IP shown is what Firefox resolves for the hostname when you click. A site that spreads traffic over many servers can serve your page from a different one. It is not read from the live connection.
+- Firefox desktop 140 or newer. Not tested on Firefox for Android.
+- A browser proxy that resolves names itself can make `dns.resolve` fail; the popup then says it could not work out an address.
+
+## Develop
+
+```sh
+npm ci
+npm run lint     # web-ext lint (Mozilla's add-on linter)
+npm test         # unit tests, manifest and source policy checks
+npm run build    # dist/*.zip
+```
+
+Try it in Firefox: `about:debugging` > This Firefox > Load Temporary Add-on > pick `extension/manifest.json`.
+
+### Checks that use the real API and a real Firefox
+
+```sh
+# 5 lookups against the live API; the key is read from a file and never printed
+IPWHO_KEY_FILE=path/to/keyfile node scripts/live-check.mjs
+
+# headless Firefox, driven by geckodriver; installs the add-on, enters the key in the real
+# settings page, opens the popup for several sites (needs MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1)
+MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 FIREFOX_BIN=... GECKODRIVER=... IPWHO_KEY_FILE=... \
+  node scripts/firefox-e2e.mjs out/
+```
+
+A toolbar click cannot be scripted, so the e2e script opens `popup.html` as a tab and swaps only the line that finds the page URL (it runs from a temporary copy for that).
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
