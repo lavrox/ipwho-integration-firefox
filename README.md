@@ -13,7 +13,7 @@ It is deliberately simple: one popup, one settings page, no background process, 
 | ASN | `AS7922` |
 | Network | `Comcast Cable Communications, LLC` |
 
-Location and network data only. The add-on does not show or request security or connection-type information.
+Location and network data only. The add-on asks the API for location and network fields, shows only those, and discards everything else in the reply (including the connection type that comes with the network fields). It requests no security information.
 Country, region and city can be missing for some addresses (for example addresses a network uses in many places at once); the popup then says "Not available" and explains why.
 
 ## Use it
@@ -22,7 +22,7 @@ Country, region and city can be missing for some addresses (for example addresse
 2. Install the add-on, open its **Settings** page and paste your key.
 3. Open any website, click the toolbar button.
 
-Each popup opens makes at most one lookup, and none for a site you looked up in the last 10 minutes. Private and local addresses are never sent.
+Each time you open the popup it makes at most one lookup, and none for an address you looked up in the last 10 minutes. Private and local addresses are never sent.
 
 ## What is sent, and where
 
@@ -43,7 +43,8 @@ No content scripts, no background page, no remote code.
 
 - The IP shown is what Firefox resolves for the hostname when you click. A site that spreads traffic over many servers can serve your page from a different one. It is not read from the live connection.
 - Firefox desktop 140 or newer. Not tested on Firefox for Android.
-- A browser proxy that resolves names itself can make `dns.resolve` fail; the popup then says it could not work out an address.
+- If your browser reaches sites through a proxy that resolves names itself, the address Firefox resolves locally can differ from the one the proxy used, or the lookup can fail; the popup then says it could not work out an address.
+- If a site uses a content delivery network, the address belongs to that network, not to the site's own host.
 
 ## Develop
 

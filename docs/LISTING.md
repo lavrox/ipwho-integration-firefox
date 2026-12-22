@@ -24,7 +24,7 @@ Setup: get an API key at https://ipwho.org (there is a free plan), open the add-
 
 What is sent: the site's IP address and your API key, to api.ipwho.org, when you click the button. Not sent: the page address, hostname, page content or history.
 
-The IP shown is the address Firefox resolves for the site's hostname when you click. A site that uses many servers can answer from a different one.
+The IP shown is the address Firefox resolves for the site's hostname when you click. If the site uses a content delivery network, this is the network's server, not the site's own, and a site that uses many servers can answer from a different one.
 
 Open source (MIT): https://github.com/lavrox/ipwho-integration-firefox
 

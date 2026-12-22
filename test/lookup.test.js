@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   countryLabel, errorMessage, hostFromUrl, isFresh, isIpLiteral, isReservedIp,
-  lookupIp, parseIPv6, pickAddress, placeLabel, toDisplay, CACHE_TTL_MS,
+  lookupIp, parseIPv6, pickAddress, toDisplay, isPlausibleKey, expiredKeys, CACHE_TTL_MS,
 } from "../extension/lib/lookup.js";
 
 const KEY = "sk.test-key-1234567890";
@@ -37,10 +37,10 @@ test("IP literal and reserved-range detection", () => {
   assert.ok(isIpLiteral("2606:4700:4700::1111"));
   assert.ok(!isIpLiteral("example.com"));
   assert.ok(!isIpLiteral("999.1.1.1"));
-  for (const ip of ["10.1.2.3", "127.0.0.1", "192.168.0.9", "172.16.0.1", "172.31.255.255", "169.254.1.1", "100.64.0.1", "0.0.0.0", "224.0.0.1", "203.0.113.5", "::1", "::", "fe80::1", "fd12:3456::1", "ff02::1", "2001:db8::1", "::ffff:127.0.0.1", "::ffff:7f00:1", "::ffff:192.168.1.1"]) {
+  for (const ip of ["10.1.2.3", "127.0.0.1", "192.168.0.9", "172.16.0.1", "172.31.255.255", "169.254.1.1", "100.64.0.1", "0.0.0.0", "224.0.0.1", "203.0.113.5", "::1", "::", "fe80::1", "fd12:3456::1", "ff02::1", "2001:db8::1", "::ffff:127.0.0.1", "::ffff:7f00:1", "::ffff:192.168.1.1", "fec0::1", "::10.0.0.1", "::7f00:1", "64:ff9b::a00:1", "64:ff9b::7f00:1", "64:ff9b:1::a00:1", "2002:a00:1::1", "2002:c0a8:1::1", "100::1", "3fff::1", "3fff:fff::1", "4000::1", "1::1"]) {
     assert.ok(isReservedIp(ip), ip);
   }
-  for (const ip of ["8.8.8.8", "1.1.1.1", "172.32.0.1", "100.63.255.255", "2606:4700:4700::1111", "2a00:1450:4001::200e", "::ffff:8.8.8.8"]) {
+  for (const ip of ["8.8.8.8", "1.1.1.1", "172.32.0.1", "100.63.255.255", "2606:4700:4700::1111", "2a00:1450:4001::200e", "::ffff:8.8.8.8", "64:ff9b::808:808", "2002:808:808::1", "3fff:1000::1", "2001:4860:4860::8888"]) {
     assert.ok(!isReservedIp(ip), ip);
   }
   assert.equal(parseIPv6("1:2:3:4:5:6:7:8").length, 8);
@@ -71,12 +71,13 @@ test("toDisplay copes with nulls and empty bodies", () => {
   assert.equal(d.country, null);
   assert.equal(d.city, null);
   assert.equal(d.network, "Cloudflare");
-  assert.equal(placeLabel(d), null);
   assert.equal(countryLabel(d), null);
   assert.deepEqual(toDisplay("9.9.9.9", {}), { ip: "9.9.9.9", country: null, countryCode: null, region: null, city: null, asn: null, network: null });
   assert.deepEqual(toDisplay("9.9.9.9", null).asn, null);
-  assert.equal(placeLabel({ city: null, region: "Victoria" }), "Victoria");
-  assert.equal(placeLabel({ city: "Melbourne", region: null }), "Melbourne");
+  // a region must never be passed off as a city
+  const regionOnly = toDisplay("1.1.1.1", { success: true, data: { geoLocation: { country: "Australia", countryCode: "AU", region: "Victoria", city: null }, connection: {} } });
+  assert.equal(regionOnly.city, null);
+  assert.equal(regionOnly.region, "Victoria");
   assert.equal(countryLabel({ country: "Australia", countryCode: null }), "Australia");
   assert.equal(toDisplay("1.1.1.1", { data: { connection: { asn_number: "13335" } } }).asn, null);
 });
@@ -91,6 +92,7 @@ test("lookupIp sends the key in X-API-Key only, asks only for location and netwo
   assert.ok(!url.includes(KEY) && !url.toLowerCase().includes("apikey"));
   assert.equal(init.credentials, "omit");
   assert.equal(init.referrerPolicy, "no-referrer");
+  assert.equal(init.redirect, "error"); // the key must never follow a redirect
   assert.ok(!url.includes("security"));
 });
 
@@ -110,7 +112,12 @@ test("lookupIp turns failures into plain messages that never contain the key", a
   }
   await assert.rejects(lookupIp("1.1.1.1", KEY, async () => { throw new TypeError("NetworkError"); }), /Could not reach api\.ipwho\.org/);
   await assert.rejects(lookupIp("1.1.1.1", KEY, okFetch({ success: false, message: "Reserved range/Invalid IP address" })), /no data/);
-  await assert.rejects(lookupIp("1.1.1.1", KEY, async () => ({ ok: true, status: 200, json: async () => { throw new Error("bad json"); } })), /error \(200\)/);
+  await assert.rejects(lookupIp("1.1.1.1", KEY, async () => ({ ok: true, status: 200, json: async () => { throw new Error("bad json"); } })), /could not read/);
+  const timeout = Object.assign(new Error("timed out"), { name: "TimeoutError" });
+  await assert.rejects(lookupIp("1.1.1.1", KEY, async () => ({ ok: true, status: 200, json: async () => { throw timeout; } })), /Could not reach api\.ipwho\.org/);
+  for (const odd of [{ error: "x" }, { success: true }, [], "text", null, { success: true, data: null }]) {
+    await assert.rejects(lookupIp("1.1.1.1", KEY, okFetch(odd)), /could not read/, JSON.stringify(odd));
+  }
   assert.match(errorMessage("other"), /went wrong/);
 });
 
@@ -130,6 +137,8 @@ test("manifest: Manifest V3, minimal permissions, no remote code", () => {
   assert.ok(!m.content_scripts && !m.background && !m.web_accessible_resources);
   assert.ok(!m.content_security_policy);
   assert.ok(m.browser_specific_settings.gecko.id);
+  assert.ok(parseFloat(m.browser_specific_settings.gecko.strict_min_version) >= 140);
+  assert.deepEqual(m.browser_specific_settings.gecko.data_collection_permissions.required.sort(), ["authenticationInfo", "browsingActivity"]);
 });
 
 function walk(dir) {
@@ -152,8 +161,24 @@ test("source: no remote code, no inline scripts, no eval, no security wording", 
     if (/\.(js|html|json)$/.test(f)) {
       assert.ok(!/\beval\(|new Function\(|innerHTML|document\.write|importScripts/.test(text), `${f}: unsafe construct`);
     }
-    assert.ok(!/threat|fraud|datacenter|data center|\bproxy detection/i.test(text), `${f}: banned wording`);
+    assert.ok(!/threat|fraud|datacenter|data center|\bVPN\b|\bTor\b|\bproxy\b/i.test(text), `${f}: banned wording`);
     assert.ok(!/isVpn|isTor|isThreat|connection_type/.test(text), `${f}: security field name`);
     assert.ok(!/apiKey=|\?key=/i.test(text), `${f}: key in URL`);
   }
+});
+
+test("isPlausibleKey rejects keys that fetch() could not send", () => {
+  assert.ok(isPlausibleKey("sk.abcDEF1234567890"));
+  assert.ok(!isPlausibleKey("sk.abc\ndef12345"));
+  assert.ok(!isPlausibleKey("sk.abc def12345"));
+  assert.ok(!isPlausibleKey("sk.abc\u2026def12345"));
+  assert.ok(!isPlausibleKey("short"));
+  assert.ok(!isPlausibleKey(""));
+  assert.ok(!isPlausibleKey(undefined));
+});
+
+test("expiredKeys picks only stale ip: entries", () => {
+  const now = 10_000_000;
+  const all = { "ip:1.1.1.1": { at: now - CACHE_TTL_MS - 5, value: {} }, "ip:8.8.8.8": { at: now - 1000, value: {} }, other: { at: 0 } };
+  assert.deepEqual(expiredKeys(all, now), ["ip:1.1.1.1"]);
 });

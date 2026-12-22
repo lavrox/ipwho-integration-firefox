@@ -80,12 +80,17 @@ export function isReservedIp(text) {
   if (g.slice(0, 5).every((n) => n === 0) && g[5] === 0xffff) {
     return isReservedV4([g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255]); // IPv4-mapped
   }
-  return (
-    (g[0] & 0xfe00) === 0xfc00 || // fc00::/7 unique local
-    (g[0] & 0xffc0) === 0xfe80 || // fe80::/10 link-local
-    (g[0] & 0xff00) === 0xff00 || // multicast
-    (g[0] === 0x2001 && g[1] === 0x0db8) // documentation
-  );
+  // 64:ff9b::/96 (NAT64) carries an IPv4 address: judge that address.
+  if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((n) => n === 0)) {
+    return isReservedV4([g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255]);
+  }
+  // Only global unicast (2000::/3) can be public; everything else is reserved:
+  // ::/96, fc00::/7, fe80::/10, fec0::/10, ff00::/8, 100::/64, 64:ff9b:1::/48 and so on.
+  if ((g[0] & 0xe000) !== 0x2000) return true;
+  if (g[0] === 0x2001 && g[1] === 0x0db8) return true; // documentation
+  if (g[0] === 0x3fff && (g[1] & 0xf000) === 0) return true; // 3fff::/20 documentation
+  if (g[0] === 0x2002) return isReservedV4([g[1] >> 8, g[1] & 255, g[2] >> 8, g[2] & 255]); // 6to4
+  return false;
 }
 
 /** Pick the one address to look up from what the browser's resolver returned. IPv4 first. */
@@ -117,11 +122,6 @@ export function toDisplay(ip, body) {
   };
 }
 
-export function placeLabel(d) {
-  const place = [d.city, d.region].filter(Boolean).join(", ");
-  return place || null;
-}
-
 export function countryLabel(d) {
   if (d.country && d.countryCode) return `${d.country} (${d.countryCode})`;
   return d.country ?? d.countryCode ?? null;
@@ -138,6 +138,8 @@ export function errorMessage(kind, status) {
       if (status === 404) return "IPWho.org has no data for this address.";
       if (status === 429) return "You have reached your IPWho.org request limit. Try again later.";
       return `IPWho.org returned an error (${status}). Try again later.`;
+    case "reply":
+      return "IPWho.org sent a reply this add-on could not read. Try again later.";
     default:
       return "Something went wrong with the lookup.";
   }
@@ -162,6 +164,7 @@ export async function lookupIp(ip, apiKey, fetchFn = fetch, timeoutMs = 10000) {
       cache: "no-store",
       credentials: "omit",
       referrerPolicy: "no-referrer",
+      redirect: "error",
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
@@ -171,13 +174,27 @@ export async function lookupIp(ip, apiKey, fetchFn = fetch, timeoutMs = 10000) {
   let body;
   try {
     body = await res.json();
-  } catch {
-    throw new LookupError("http", res.status);
+  } catch (e) {
+    // A stalled body hits the timeout: that is a network problem, not a bad reply.
+    throw new LookupError(e && (e.name === "TimeoutError" || e.name === "AbortError") ? "network" : "reply");
   }
-  if (!body || body.success === false) throw new LookupError("http", 404);
+  if (body && body.success === false) throw new LookupError("http", 404);
+  if (!body || body.success !== true || typeof body.data !== "object" || body.data === null) {
+    throw new LookupError("reply");
+  }
   return toDisplay(ip, body);
 }
 
 export function isFresh(entry, now = Date.now()) {
   return !!entry && typeof entry.at === "number" && now - entry.at < CACHE_TTL_MS && !!entry.value;
+}
+
+/** A pasted key must be plain printable ASCII, or fetch() would reject the header. */
+export function isPlausibleKey(text) {
+  return typeof text === "string" && /^[\x21-\x7e]{8,200}$/.test(text);
+}
+
+/** Cache entries older than the TTL, to delete. */
+export function expiredKeys(all, now = Date.now()) {
+  return Object.keys(all).filter((k) => k.startsWith("ip:") && !isFresh(all[k], now));
 }

@@ -5,7 +5,7 @@
 // then opens popup.html for several sites and reads what the popup shows.
 // Honest limit: a toolbar click cannot be scripted. popup.html is opened as a tab, so the one thing
 // swapped is where the popup gets the page URL from (the activeTab lookup becomes ?u=...). It runs
-// from a copy of the extension in which only that last line of popup/popup.js differs.
+// from a copy of the extension in which only the final start-up statement of popup/popup.js differs.
 import { spawn } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,9 +25,11 @@ const extCopy = join(work, "extension");
 cpSync("extension", extCopy, { recursive: true });
 const popupPath = join(extCopy, "popup/popup.js");
 const src = readFileSync(popupPath, "utf8");
-const LAST = "if (typeof browser !== \"undefined\" && browser.storage) main();";
-if (!src.includes(LAST)) throw new Error("popup.js entry line changed; update the e2e swap");
-writeFileSync(popupPath, src.replace(LAST, "main(async () => new URLSearchParams(location.search).get(\"u\"));"));
+const LAST = `if (typeof browser !== "undefined" && browser.storage) {
+  main().catch(() => message("Something went wrong. Close the popup and try again.", { error: true }));
+}`;
+if (!src.includes(LAST)) throw new Error("popup.js entry block changed; update the e2e swap");
+writeFileSync(popupPath, src.replace(LAST, "main(async () => new URLSearchParams(location.search).get(\"u\")).catch(() => message(\"Something went wrong. Close the popup and try again.\", { error: true }));"));
 
 const results = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok, detail }); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  -> " + detail : ""}`); };
@@ -112,7 +114,7 @@ try {
   // 3. the sites
   t = await open("http://76.102.11.203/");
   await shot("popup-ip-literal.png");
-  check("IP literal: full location and network shown", /76\.102\.11\.203/.test(t) && /United States \(US\)/.test(t) && /Los Altos, California/.test(t) && /AS7922/.test(t) && /Comcast/.test(t) && !/resolves for this site/.test(t), JSON.stringify(t));
+  check("IP literal: full location and network shown", /76\.102\.11\.203/.test(t) && /United States \(US\)/.test(t) && /Region\s+California/.test(t) && /City\s+Los Altos/.test(t) && /AS7922/.test(t) && /Comcast/.test(t) && !/resolves for this site/.test(t), JSON.stringify(t));
 
   t = await open("https://ipwho.org/");
   await shot("popup-hostname-nulls.png");

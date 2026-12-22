@@ -18,7 +18,7 @@
   "permissions": ["activeTab", "dns", "storage"],
   "host_permissions": ["https://api.ipwho.org/*"],
   "action": {
-    "default_title": "Where is this site hosted?",
+    "default_title": "Server location for this site",
     "default_icon": { "48": "icons/icon.svg", "96": "icons/icon.svg" },
     "default_popup": "popup/popup.html"
   },

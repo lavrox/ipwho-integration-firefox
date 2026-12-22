@@ -5,9 +5,9 @@ import {
   isFresh,
   isIpLiteral,
   isReservedIp,
+  expiredKeys,
   lookupIp,
   pickAddress,
-  placeLabel,
 } from "../lib/lookup.js";
 
 const app = document.getElementById("app");
@@ -65,18 +65,19 @@ function show(host, d) {
   const dl = document.createElement("dl");
   row(dl, "IP address", d.ip, { mono: true });
   row(dl, "Country", countryLabel(d));
-  row(dl, "City", placeLabel(d));
+  if (d.region) row(dl, "Region", d.region);
+  row(dl, "City", d.city);
   row(dl, "ASN", d.asn);
   row(dl, "Network", d.network);
   app.append(h, dl);
-  if (!d.country && !d.city) {
+  if (!d.country && !d.city && !d.region) {
     app.append(
       note("IPWho.org has no location for this address. That can happen when a network uses one address in many places at once, as many content delivery networks do."),
     );
   }
   if (host !== d.ip) {
     app.append(
-      note("The address your browser resolves for this site now. Sites that use many servers can answer from a different one."),
+      note("The address your browser resolves for this site now. If the site uses a content delivery network, this is the network's server, not the site's own. Sites that use many servers can also answer from a different one."),
     );
   }
 }
@@ -88,6 +89,15 @@ async function cached(ip) {
     return isFresh(entry) ? entry.value : null;
   } catch {
     return null;
+  }
+}
+
+async function purgeExpired() {
+  try {
+    const stale = expiredKeys(await browser.storage.session.get(null));
+    if (stale.length) await browser.storage.session.remove(stale);
+  } catch {
+    /* the cache is optional */
   }
 }
 
@@ -106,6 +116,7 @@ export async function activeTabUrl() {
 }
 
 export async function main(getUrl = activeTabUrl) {
+  await purgeExpired();
   const { apiKey } = await browser.storage.local.get("apiKey");
   if (!apiKey || !String(apiKey).trim()) {
     message("Add your IPWho.org API key to see where this site is hosted.", {
@@ -158,4 +169,6 @@ export async function main(getUrl = activeTabUrl) {
 }
 
 // Not reached by unit tests: they import lib/lookup.js, never this file.
-if (typeof browser !== "undefined" && browser.storage) main();
+if (typeof browser !== "undefined" && browser.storage) {
+  main().catch(() => message("Something went wrong. Close the popup and try again.", { error: true }));
+}

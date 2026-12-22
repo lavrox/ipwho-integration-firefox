@@ -7,7 +7,7 @@
 When, and only when, you click the toolbar button:
 
 1. It reads the address of the tab you are on (using `activeTab`). That address stays inside your browser. It is not sent anywhere.
-2. If the site is a name rather than an IP address, it asks Firefox to resolve the hostname (`browser.dns.resolve`), the same kind of lookup Firefox does when it loads the page. Your normal DNS settings apply, including DNS over HTTPS if you use it.
+2. If the site is a name rather than an IP address, it asks Firefox to resolve the hostname (`browser.dns.resolve`), a name lookup like the one Firefox makes when it loads a page. It uses your browser's DNS settings, including DNS over HTTPS if you use it.
 3. It sends **one request to `https://api.ipwho.org/ip/<ip address>`** containing:
    - the site's IP address,
    - your IPWho.org API key, in the `X-API-Key` header.
@@ -19,7 +19,7 @@ Private, local, loopback and reserved addresses are never sent.
 ## What is stored
 
 - **Your API key**, in Firefox's `storage.local` for this add-on, in your browser profile on your computer. It is not encrypted and not synced. The settings page has a **Remove key** button.
-- **Recent results** (IP, country, region, city, ASN, network name) in `storage.session`, for 10 minutes, in memory only. They are cleared when you close Firefox, change the key or remove it.
+- **Recent results** (IP, country, region, city, ASN, network name) in `storage.session`, in memory only, and reused for up to 10 minutes (expired entries are deleted the next time the popup opens). They are cleared when you close Firefox, change the key or remove it.
 
 The add-on has no analytics, no telemetry, no accounts of its own and no server of its own.
 
