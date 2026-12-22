@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   countryLabel, errorMessage, hostFromUrl, isFresh, isIpLiteral, isReservedIp,
-  lookupIp, parseIPv6, pickAddress, toDisplay, isPlausibleKey, expiredKeys, CACHE_TTL_MS,
+  lookupIp, parseIPv6, pickAddress, toDisplay, isPlausibleKey, expiredKeys, normaliseTypedIp, CACHE_TTL_MS,
 } from "../extension/lib/lookup.js";
 
 const KEY = "sk.test-key-1234567890";
@@ -58,7 +58,7 @@ test("pickAddress prefers IPv4 and ignores junk", () => {
 
 test("toDisplay keeps only location and network, and drops everything else", () => {
   const d = toDisplay("1.2.3.4", FULL);
-  assert.deepEqual(d, { ip: "1.2.3.4", country: "Australia", countryCode: "AU", region: "Victoria", city: "Melbourne", asn: "AS13335", network: "Cloudflare, Inc." });
+  assert.deepEqual(d, { ip: "1.2.3.4", country: "Australia", countryCode: "AU", region: "Victoria", city: "Melbourne", asnNumber: 13335, asn: "AS13335", network: "Cloudflare, Inc." });
   const text = JSON.stringify(d);
   for (const banned of ["Corporate", "isVpn", "isTor", "isThreat", "connection_type", "3000", "latitude"]) {
     assert.ok(!text.includes(banned), banned);
@@ -72,7 +72,7 @@ test("toDisplay copes with nulls and empty bodies", () => {
   assert.equal(d.city, null);
   assert.equal(d.network, "Cloudflare");
   assert.equal(countryLabel(d), null);
-  assert.deepEqual(toDisplay("9.9.9.9", {}), { ip: "9.9.9.9", country: null, countryCode: null, region: null, city: null, asn: null, network: null });
+  assert.deepEqual(toDisplay("9.9.9.9", {}), { ip: "9.9.9.9", country: null, countryCode: null, region: null, city: null, asnNumber: null, asn: null, network: null });
   assert.deepEqual(toDisplay("9.9.9.9", null).asn, null);
   // a region must never be passed off as a city
   const regionOnly = toDisplay("1.1.1.1", { success: true, data: { geoLocation: { country: "Australia", countryCode: "AU", region: "Victoria", city: null }, connection: {} } });
@@ -181,4 +181,16 @@ test("expiredKeys picks only stale ip: entries", () => {
   const now = 10_000_000;
   const all = { "ip:1.1.1.1": { at: now - CACHE_TTL_MS - 5, value: {} }, "ip:8.8.8.8": { at: now - 1000, value: {} }, other: { at: 0 } };
   assert.deepEqual(expiredKeys(all, now), ["ip:1.1.1.1"]);
+});
+
+test("normaliseTypedIp accepts IP addresses only, with tolerance for spaces and brackets", () => {
+  assert.equal(normaliseTypedIp("  76.102.11.203 "), "76.102.11.203");
+  assert.equal(normaliseTypedIp("2606:4700:4700::1111"), "2606:4700:4700::1111");
+  assert.equal(normaliseTypedIp("[2606:4700:4700::1111]"), "2606:4700:4700::1111");
+  for (const bad of ["", "   ", "example.com", "http://1.2.3.4/", "1.2.3.4/24", "1.2.3", "999.1.1.1", "1.2.3.4 5.6.7.8", "1.2.3.4,5.6.7.8", "::g", null, undefined, 5]) {
+    assert.equal(normaliseTypedIp(bad), null, String(bad));
+  }
+  // private addresses parse as IPs; the popup refuses to send them
+  assert.equal(normaliseTypedIp("10.0.0.1"), "10.0.0.1");
+  assert.ok(isReservedIp("10.0.0.1"));
 });

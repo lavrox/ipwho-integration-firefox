@@ -14,3 +14,14 @@ dd.null { color: GrayText; }
 button { margin-top: 10px; font: inherit; padding: 4px 10px; }
 footer { display: flex; justify-content: space-between; padding: 8px 16px 12px; font-size: 12px; color: GrayText; }
 a { color: LinkText; }
+.banner { margin: 0 0 10px; padding: 8px 10px; border-left: 3px solid #7aa2ff; background: color-mix(in srgb, CanvasText 6%, Canvas); color: CanvasText; font-size: 13px; }
+#manual { padding: 6px 16px 0; border-top: 1px solid color-mix(in srgb, CanvasText 15%, Canvas); }
+#manual label { display: block; font-size: 12px; color: GrayText; margin: 8px 0 4px; }
+#manual .field { display: flex; gap: 6px; }
+#manual input { flex: 1; min-width: 0; font: inherit; padding: 3px 6px; }
+#manual button { margin-top: 0; }
+.cta { display: inline-block; padding: 6px 12px; border-radius: 4px; background: #2f5bd8; color: #fff; text-decoration: none; }
+.have { margin-left: 12px; font-size: 12px; }
+.actions { margin-top: 10px; }
+.quiet { margin: 0; padding: 0 16px 12px; font-size: 12px; }
+[hidden] { display: none !important; }

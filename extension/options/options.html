@@ -18,12 +18,13 @@
         <span id="status" role="status"></span>
       </div>
     </form>
-    <p>Do not have a key? <a href="https://ipwho.org" target="_blank" rel="noopener">Get one at IPWho.org</a>.</p>
+    <p>Do not have a key? <a href="https://www.ipwho.org/free-plan?utm_source=firefox-addon&amp;utm_medium=extension" target="_blank" rel="noopener">Get a free API key</a>. The Free plan has no credit card and allows commercial use.</p>
     <h2>What is sent, and where</h2>
     <ul>
       <li>When you click the toolbar button, the add-on asks your browser to resolve the current site's hostname, using your browser's DNS settings.</li>
       <li>It then sends <strong>only that IP address</strong>, with your API key in the <code>X-API-Key</code> header, to <code>api.ipwho.org</code> to get the location and network. The page address, the page content and your history are not sent.</li>
-      <li>Nothing is sent until you click the button. Private and local addresses are never sent.</li>
+      <li>Nothing is sent until you click the button or look up an address. Private and local addresses are never sent. The "Look up any IP" box sends only the address you type.</li>
+      <li>"Get a free API key" links open ipwho.org in a new tab only when you click them. The link carries <code>utm_source=firefox-addon</code> so IPWho.org can count visits from this add-on.</li>
       <li>Your key is stored in this browser profile only, unencrypted, like other add-on settings. It is not synced and not sent anywhere except in that header. Use the key for this add-on only, and remove it here if you stop using it.</li>
       <li>Results are reused for up to 10 minutes. They are held in memory only, and are cleared when you close the browser or change or remove your key.</li>
     </ul>

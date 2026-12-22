@@ -4,6 +4,10 @@
 export const API_BASE = "https://api.ipwho.org";
 // Ask the API for location and network only. The security block is never requested.
 export const FIELD_FILTER = "geoLocation,connection";
+// The live site's own "Get a free API key" button points at /free-plan (never the paid /signup).
+// The utm parameters let IPWho.org count visits that came from this add-on.
+export const FREE_KEY_URL = "https://www.ipwho.org/free-plan?utm_source=firefox-addon&utm_medium=extension";
+export const FREE_KEY_LABEL = "Get a free API key";
 export const CACHE_TTL_MS = 10 * 60 * 1000;
 
 /** Hostname of an http(s) page URL, or null for anything else (about:, moz-extension:, file: ...). */
@@ -47,6 +51,14 @@ export function parseIPv6(text) {
   const groups = halves.length === 1 ? head : [...head, ...Array(missing).fill("0"), ...rest];
   const out = groups.map((g) => (/^[0-9a-f]{1,4}$/i.test(g) ? parseInt(g, 16) : NaN));
   return out.length === 8 && out.every((n) => !Number.isNaN(n)) ? out : null;
+}
+
+/** What the user typed in the "Look up any IP" box as an IP address, or null. Brackets and spaces are tolerated. */
+export function normaliseTypedIp(raw) {
+  if (typeof raw !== "string") return null;
+  let t = raw.trim();
+  if (t.startsWith("[") && t.endsWith("]")) t = t.slice(1, -1);
+  return isIpLiteral(t) ? t : null;
 }
 
 export function isIpLiteral(text) {
@@ -117,6 +129,7 @@ export function toDisplay(ip, body) {
     countryCode: clean(geo.countryCode),
     region: clean(geo.region),
     city: clean(geo.city),
+    asnNumber: asn,
     asn: asn === null ? null : `AS${asn}`,
     network: clean(net.asn_org) ?? clean(net.isp) ?? clean(net.org),
   };

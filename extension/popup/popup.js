@@ -1,9 +1,13 @@
+import { cdnName } from "../lib/cdn.js";
 import {
   CACHE_TTL_MS,
+  FREE_KEY_LABEL,
+  FREE_KEY_URL,
   countryLabel,
   hostFromUrl,
   isFresh,
   isIpLiteral,
+  normaliseTypedIp,
   isReservedIp,
   expiredKeys,
   lookupIp,
@@ -58,24 +62,40 @@ function note(text) {
   return p;
 }
 
-function show(host, d) {
+function show(heading, d, { site }) {
   clear();
+  const cdn = cdnName(d.asnNumber);
   const h = document.createElement("h1");
-  h.textContent = host;
+  h.textContent = heading;
+  app.append(h);
+  if (cdn) {
+    const banner = note(
+      site
+        ? `This site's address belongs to a CDN (${cdn}), so its origin server can't be shown. Showing the CDN address your browser resolves for it.`
+        : `This address belongs to a CDN (${cdn}), not to a website's own server.`,
+    );
+    banner.className = "banner";
+    app.append(banner);
+  }
   const dl = document.createElement("dl");
   row(dl, "IP address", d.ip, { mono: true });
-  row(dl, "Country", countryLabel(d));
-  if (d.region) row(dl, "Region", d.region);
-  row(dl, "City", d.city);
+  if (cdn && !d.country && !d.city && !d.region) {
+    row(dl, "Location", "Not available for this CDN address");
+  } else {
+    row(dl, "Country", countryLabel(d));
+    if (d.region) row(dl, "Region", d.region);
+    row(dl, "City", d.city);
+  }
   row(dl, "ASN", d.asn);
   row(dl, "Network", d.network);
-  app.append(h, dl);
+  app.append(dl);
+  if (cdn) return;
   if (!d.country && !d.city && !d.region) {
     app.append(
       note("IPWho.org has no location for this address. That can happen when a network uses one address in many places at once, as many content delivery networks do."),
     );
   }
-  if (host !== d.ip) {
+  if (site) {
     app.append(
       note("The address your browser resolves for this site now. If the site uses a content delivery network, this is the network's server, not the site's own. Sites that use many servers can also answer from a different one."),
     );
@@ -115,15 +135,74 @@ export async function activeTabUrl() {
   return tab && tab.url ? tab.url : null;
 }
 
-export async function main(getUrl = activeTabUrl) {
-  await purgeExpired();
+const NO_KEY_TEXT = "Add your IPWho.org API key to see where this site is hosted.";
+const FREE_PLAN_TEXT = "No key yet? The Free plan has no credit card and allows commercial use.";
+
+/** No key saved: one line, a "Get a free API key" button (new tab) and a small "I have a key" link. */
+function noKeyMessage(text = NO_KEY_TEXT) {
+  clear();
+  const p = document.createElement("p");
+  p.className = "muted";
+  p.textContent = text;
+  const free = document.createElement("p");
+  free.className = "note";
+  free.textContent = FREE_PLAN_TEXT;
+  const cta = document.createElement("a");
+  cta.className = "cta";
+  cta.href = FREE_KEY_URL;
+  cta.target = "_blank";
+  cta.rel = "noopener";
+  cta.textContent = FREE_KEY_LABEL;
+  const have = document.createElement("a");
+  have.className = "have";
+  have.href = "#";
+  have.textContent = "I have a key";
+  have.addEventListener("click", (e) => {
+    e.preventDefault();
+    browser.runtime.openOptionsPage();
+    window.close();
+  });
+  const actions = document.createElement("div");
+  actions.className = "actions";
+  actions.append(cta, have);
+  app.append(p, free, actions);
+  showQuietLink(false);
+}
+
+/** With a key saved, a quiet "Get a free API key" link sits in the footer; without one the button replaces it. */
+function showQuietLink(hasKey) {
+  document.getElementById("getkey").hidden = !hasKey;
+}
+
+async function savedKey() {
   const { apiKey } = await browser.storage.local.get("apiKey");
-  if (!apiKey || !String(apiKey).trim()) {
-    message("Add your IPWho.org API key to see where this site is hosted.", {
-      button: { label: "Open Settings", onClick: () => { browser.runtime.openOptionsPage(); window.close(); } },
-    });
+  return apiKey && String(apiKey).trim() ? String(apiKey).trim() : null;
+}
+
+/** Look one public IP up (cache first) and show it. `site` is true when the IP came from a tab's hostname. */
+async function lookupAndShow(heading, ip, apiKey, site) {
+  const hit = await cached(ip);
+  if (hit) {
+    show(heading, hit, { site });
     return;
   }
+  try {
+    const value = await lookupIp(ip, apiKey);
+    await remember(ip, value);
+    show(heading, value, { site });
+  } catch (err) {
+    message(err && err.message ? err.message : "Something went wrong with the lookup.", { error: true });
+  }
+}
+
+export async function main(getUrl = activeTabUrl) {
+  await purgeExpired();
+  const apiKey = await savedKey();
+  if (!apiKey) {
+    noKeyMessage();
+    return;
+  }
+  showQuietLink(true);
 
   const host = hostFromUrl(await getUrl());
   if (!host) {
@@ -153,20 +232,36 @@ export async function main(getUrl = activeTabUrl) {
     return;
   }
 
-  const hit = await cached(ip);
-  if (hit) {
-    show(host, hit);
+  await lookupAndShow(host, ip, apiKey, host !== ip);
+}
+
+/** The "Look up any IP" box: public IP addresses only, typed by the user. */
+async function lookupTyped(raw) {
+  const ip = normaliseTypedIp(raw);
+  if (!ip) {
+    message(raw.trim() ? "That is not an IP address. Type an IPv4 or IPv6 address." : "Type an IPv4 or IPv6 address.", { error: true });
     return;
   }
-
-  try {
-    const value = await lookupIp(ip, String(apiKey).trim());
-    await remember(ip, value);
-    show(host, value);
-  } catch (err) {
-    message(err && err.message ? err.message : "Something went wrong with the lookup.", { error: true });
+  if (isReservedIp(ip)) {
+    message(`${ip} is a private or local address. Nothing was sent to IPWho.org.`);
+    return;
   }
+  const apiKey = await savedKey();
+  if (!apiKey) {
+    noKeyMessage("Add your IPWho.org API key to look up an address.");
+    return;
+  }
+  showQuietLink(true);
+  message("Looking up…");
+  await lookupAndShow(ip, ip, apiKey, false);
 }
+
+document.getElementById("manual").addEventListener("submit", (e) => {
+  e.preventDefault();
+  lookupTyped(document.getElementById("ip").value).catch(() =>
+    message("Something went wrong. Close the popup and try again.", { error: true }),
+  );
+});
 
 // Not reached by unit tests: they import lib/lookup.js, never this file.
 if (typeof browser !== "undefined" && browser.storage) {
