@@ -3,9 +3,13 @@
 //   node scripts/firefox-e2e.mjs [outDir]
 // What it does: installs the add-on as a temporary add-on, types the key into the real options page,
 // then opens popup.html for several sites and reads what the popup shows.
-// Honest limit: a toolbar click cannot be scripted. popup.html is opened as a tab, so the one thing
-// swapped is where the popup gets the page URL from (the activeTab lookup becomes ?u=...). It runs
-// from a copy of the extension in which only the final start-up statement of popup/popup.js differs.
+// Honest limits: a toolbar click cannot be scripted, so popup.html is opened as a tab and the test copy of the
+// extension differs from the shipped one in three ways: (1) the popup gets the page URL from ?u=..., (2) it asks
+// an ordinary open tab for the Cloudflare location instead of the active tab (the real activeTabColo is not run),
+// and (3) the test manifest gains host permissions for www.ipwho.org and example.com so that tab can be scripted.
+// The code that runs inside the tab (coloFromTab -> traceInPage) and the popup drawing are the shipped code.
+// What this does NOT prove: that the activeTab grant from a real toolbar click lets scripting.executeScript run
+// without a host permission. That needs one manual click on an unmodified build (LDIST-400).
 import { spawn } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -161,7 +165,7 @@ try {
   await sleep(4000);
   t = await open("https://www.ipwho.org/");
   await shot("popup-cloudflare-pop.png");
-  const popLine = /Served from Cloudflare's (?:([A-Za-z .'-]+) \(([A-Z]{3})\)|([A-Z]{3})) location\. This is the CDN location you reached, not the site's own server\./.exec(t);
+  const popLine = /Served from Cloudflare's (?:([\p{L} .'-]+) \(([A-Z]{3})\)|([A-Z]{3})) location\. This is the CDN location you reached, not the site's own server\./u.exec(t);
   check("Cloudflare site: one line names the Cloudflare location reached", !!popLine, JSON.stringify(popLine && popLine[0]));
   check("Cloudflare site: the line sits under the CDN note, above the rows", /belongs to a CDN \(Cloudflare\)[^\n]*\n\nServed from Cloudflare's [^\n]*\n\nIP address\n/.test(t), JSON.stringify(t));
   check("Cloudflare site: this host's own IP is not on screen", !t.includes(EGRESS) && !/colo=|ip=|loc=|uag=/.test(t));
@@ -189,7 +193,7 @@ try {
   const cache = await call("POST", S("/execute/sync"), { script: "return browser.storage.session.get(null).then(r => Object.keys(r))", args: [] }).catch((e) => "n/a " + e.message);
   check("results cached in storage.session only", Array.isArray(cache) && cache.length >= 3 && cache.every((k) => k.startsWith("ip:")), JSON.stringify(cache));
   const local = await call("POST", S("/execute/sync"), { script: "return browser.storage.local.get(null).then(r => Object.keys(r))", args: [] }).catch((e) => "n/a");
-  const allStored = JSON.stringify([cache, await call("POST", S("/execute/sync"), { script: "return Promise.all([browser.storage.session.get(null), browser.storage.local.get(null)]).then(r => JSON.stringify(r))", args: [] }).catch(() => "")]);
+  const allStored = JSON.stringify([cache, await call("POST", S("/execute/sync"), { script: "return Promise.all([browser.storage.session.get(null), browser.storage.local.get(null)]).then(r => JSON.stringify(r))", args: [] })]);
   check("neither storage area holds this host's IP, a colo line or any trace text", !allStored.includes(EGRESS) && !/colo|cdn-cgi/i.test(allStored));
   check("storage.local holds only the key", JSON.stringify(local) === JSON.stringify(["apiKey"]), JSON.stringify(local));
 

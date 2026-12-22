@@ -200,6 +200,25 @@ test("Cloudflare location line: only for a tab's Cloudflare site, under the CDN 
   assert.match(state.calls[0].url, /^https:\/\/api\.ipwho\.org\/ip\//);
 });
 
+test("default wiring: the real activeTabColo runs through scripting.executeScript for a Cloudflare tab", async () => {
+  const realTabs = browser.tabs, realScripting = browser.scripting;
+  const ran = [];
+  browser.tabs = { query: async () => [{ id: 4, url: "https://example.org/" }] };
+  browser.scripting = { executeScript: async (o) => { ran.push(o); return [{ result: "MEL" }]; } };
+  try {
+    reset({ fetch: async () => reply(body(13335)) });
+    await popup.main(async () => "https://example.org/");
+    assert.match(shown(), /Served from Cloudflare's Melbourne \(MEL\) location\./);
+    assert.equal(ran.length, 1);
+    assert.deepEqual(ran[0].target, { tabId: 4 });
+    reset({ fetch: async () => reply(body(54113)) });
+    await popup.main(async () => "https://example.org/");
+    assert.equal(ran.length, 1, "other CDNs are never asked");
+  } finally {
+    browser.tabs = realTabs; browser.scripting = realScripting;
+  }
+});
+
 test("a newer lookup is not overdrawn by a slow Cloudflare location", async () => {
   const slow = defer();
   reset({ fetch: async () => reply(body(13335)) });

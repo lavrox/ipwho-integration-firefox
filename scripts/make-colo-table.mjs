@@ -10,9 +10,13 @@ const { components, page } = await res.json();
 
 const table = {};
 for (const c of components) {
-  const m = /^(.+?),\s*([^,]+?)\s*-\s*\(([A-Z]{3})\)\s*$/.exec(c.name);
-  if (!m || !c.group_id) continue;
-  const [, city, , code] = m;
+  if (!c.group_id || !/-\s*\([A-Z]{3}\)\s*$/.test(c.name)) continue;
+  // "City, Country - (CODE)"; a few are published without a country ("Hong Kong - (HKG)").
+  const m = /^(.+?)(?:,\s*[^,]+?)?\s*-\s*\(([A-Z]{3})\)\s*$/.exec(c.name);
+  if (!m) { console.warn("skipped:", c.name); continue; }
+  // Tidy the source's typos: curly or straight quotes and stray spaces around the city.
+  const city = m[1].replace(/[\u201c\u201d"]/g, "").trim();
+  const code = m[2];
   if (table[code] && table[code] !== city) throw new Error(`code ${code} used for two cities: ${table[code]} / ${city}`);
   table[code] = city;
 }

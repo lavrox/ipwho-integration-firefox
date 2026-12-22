@@ -30,7 +30,7 @@ Each time you open the popup, or use the lookup box, it makes at most one lookup
 
 ## What is sent, and where
 
-See [PRIVACY.md](PRIVACY.md). In short: only the IP address (the site's, or the one you type), plus your own API key in the `X-API-Key` header, goes to `api.ipwho.org`, and only when you click the button or use the lookup box. For a site on Cloudflare the add-on also makes one request to that same site (its public `/cdn-cgi/trace` page) to read the Cloudflare location code, and discards the rest of the reply.
+See [PRIVACY.md](PRIVACY.md). In short: only the IP address (the site's, or the one you type), plus your own API key in the `X-API-Key` header, goes to `api.ipwho.org`, and only when you click the button or use the lookup box. For a site on Cloudflare the add-on also makes one request to that same site (its public `/cdn-cgi/trace` page, https only) to read the Cloudflare location code, and discards the rest of the reply.
 
 ## Permissions
 

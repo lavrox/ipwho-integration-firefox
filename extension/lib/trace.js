@@ -9,12 +9,6 @@
 // reduced to the code there, and nothing else ever reaches the popup, storage, or any server.
 import { COLO_CITY } from "./colo-table.js";
 
-/** Pull the colo code out of trace text. Anything else in the text is ignored. */
-export function parseColo(text) {
-  const m = /^colo=([A-Z]{3})$/m.exec(String(text ?? "").slice(0, 4096));
-  return m ? m[1] : null;
-}
-
 /** "Served from Cloudflare's Sydney (SYD) location..." For a code that is not in the table, the code itself. */
 export function coloLine(code) {
   if (!/^[A-Z]{3}$/.test(String(code))) return null;
@@ -25,21 +19,20 @@ export function coloLine(code) {
 
 /**
  * Runs INSIDE the tab (scripting.executeScript serialises this function), so it must not use anything
- * from this module. Same-origin request, no cookies, no redirects, 5 s limit; returns the colo code or
+ * from this module. https same-origin request, no cookies, no redirects, 5 s limit (body included); returns the colo code or
  * null. The reply's other lines, including the visitor's IP, never leave this function.
  */
 export async function traceInPage() {
   try {
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 5000);
+    // https pages only: over plain http the reply (which holds the visitor's IP) would cross the network in the clear.
+    if (location.protocol !== "https:") return null;
     const res = await fetch(location.origin + "/cdn-cgi/trace", {
       credentials: "omit",
       redirect: "error",
       cache: "no-store",
       referrerPolicy: "no-referrer",
-      signal: ctl.signal,
+      signal: AbortSignal.timeout(5000), // covers reading the body too
     });
-    clearTimeout(timer);
     if (!res.ok) return null;
     const text = (await res.text()).slice(0, 4096);
     const m = /^colo=([A-Z]{3})$/m.exec(text);
@@ -52,7 +45,7 @@ export async function traceInPage() {
 /** Colo code of the tab, or null on any failure. `exec` is injectable for tests. */
 export async function coloFromTab(tabId, exec = (opts) => browser.scripting.executeScript(opts)) {
   try {
-    const out = await exec({ target: { tabId }, func: traceInPage });
+    const out = await exec({ target: { tabId }, func: traceInPage, injectImmediately: true });
     const code = out && out[0] ? out[0].result : null;
     return typeof code === "string" && /^[A-Z]{3}$/.test(code) ? code : null;
   } catch {
