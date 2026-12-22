@@ -1,0 +1,11 @@
+:root { color-scheme: light dark; }
+body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: Canvas; color: CanvasText; }
+main { max-width: 640px; margin: 0 auto; padding: 24px 20px 48px; }
+h1 { font-size: 20px; } h2 { font-size: 16px; margin-top: 28px; }
+label { display: block; font-weight: 600; margin-bottom: 6px; }
+input { width: 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; }
+.actions { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+button { font: inherit; padding: 4px 12px; }
+#status { color: GrayText; }
+li { margin-bottom: 6px; }
+code { font-size: 13px; }

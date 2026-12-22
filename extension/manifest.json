@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "IPWho.org Server Location",
+  "short_name": "IPWho.org",
+  "version": "0.1.0",
+  "description": "See the IP address, country, city, ASN and network of the server behind the website in your current tab, using your own IPWho.org API key.",
+  "homepage_url": "https://ipwho.org",
+  "icons": { "48": "icons/icon.svg", "96": "icons/icon.svg" },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "ipwho-integration-firefox@ipwho.org",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": ["browsingActivity", "authenticationInfo"]
+      }
+    }
+  },
+  "permissions": ["activeTab", "dns", "storage"],
+  "host_permissions": ["https://api.ipwho.org/*"],
+  "action": {
+    "default_title": "Server location for this site",
+    "default_icon": { "48": "icons/icon.svg", "96": "icons/icon.svg" },
+    "default_popup": "popup/popup.html"
+  },
+  "options_ui": { "page": "options/options.html", "open_in_tab": true }
+}
