@@ -26,10 +26,10 @@ cpSync("extension", extCopy, { recursive: true });
 const popupPath = join(extCopy, "popup/popup.js");
 const src = readFileSync(popupPath, "utf8");
 const LAST = `if (typeof browser !== "undefined" && browser.storage) {
-  main().catch(() => message("Something went wrong. Close the popup and try again.", { error: true }));
+  main().catch(() => message(SOMETHING_WRONG, { error: true }));
 }`;
 if (!src.includes(LAST)) throw new Error("popup.js entry block changed; update the e2e swap");
-writeFileSync(popupPath, src.replace(LAST, "main(async () => new URLSearchParams(location.search).get(\"u\")).catch(() => message(\"Something went wrong. Close the popup and try again.\", { error: true }));"));
+writeFileSync(popupPath, src.replace(LAST, "main(async () => new URLSearchParams(location.search).get(\"u\")).catch(() => message(SOMETHING_WRONG, { error: true }));"));
 
 const results = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok, detail }); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  -> " + detail : ""}`); };
