@@ -109,7 +109,7 @@ try {
 
   // 1. no key saved yet
   let t = await open("https://example.com/");
-  check("no key: one line, free-plan line, 'Get a free API key' button and 'I have a key' link", /Add your IPWho\.org API key/.test(t) && /No key yet\? The Free plan needs no credit card and allows commercial use\./.test(t) && /Get a free API key/.test(t) && /I have a key/.test(t), JSON.stringify(t));
+  check("no key: one line, free-plan line, 'Get a free API key' button and 'I have a key' link", /Add your IPWho\.org API key/.test(t) && /No key yet\? The Free plan needs no credit card\./.test(t) && /Get a free API key/.test(t) && /I have a key/.test(t), JSON.stringify(t));
   const cta = await evalJs("const a = document.querySelector('a.cta'); return a ? {href: a.href, target: a.target, rel: a.rel, label: a.textContent} : null");
   check("no key: button goes to the free sign-up in a new tab, with utm tags", cta && cta.href === FREE && cta.target === "_blank" && /noopener/.test(cta.rel) && cta.label === "Get a free API key", JSON.stringify(cta));
   check("no key: the quiet footer link is hidden", (await evalJs("return document.getElementById('getkey').hidden")) === true);

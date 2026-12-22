@@ -136,7 +136,7 @@ export async function activeTabUrl() {
 }
 
 const NO_KEY_TEXT = "Add your IPWho.org API key to see where this site is hosted.";
-const FREE_PLAN_TEXT = "No key yet? The Free plan needs no credit card and allows commercial use.";
+const FREE_PLAN_TEXT = "No key yet? The Free plan needs no credit card.";
 
 /** No key saved: one line, a "Get a free API key" button (new tab) and a small "I have a key" link. */
 function noKeyMessage(text = NO_KEY_TEXT) {

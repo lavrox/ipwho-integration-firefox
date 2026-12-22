@@ -22,7 +22,7 @@ It is a small add-on with one popup and one settings page:
 - Plain "Not available" when an address has no country or city, with a short explanation
 - Nothing is sent until you click the button, and private or local addresses are never sent
 
-Setup: get a free API key at https://www.ipwho.org/free-plan (the Free plan needs no credit card and allows commercial use), open the add-on's Settings and paste it. The key is stored in your browser profile only and is sent only to api.ipwho.org.
+Setup: get a free API key at https://www.ipwho.org/free-plan (the Free plan needs no credit card), open the add-on's Settings and paste it. The key is stored in your browser profile only and is sent only to api.ipwho.org.
 
 What is sent: the site's IP address (or an address you type in the lookup box) and your API key, to api.ipwho.org, when you click the button or press Look up. Not sent: the page address, hostname, page content or history.
 
