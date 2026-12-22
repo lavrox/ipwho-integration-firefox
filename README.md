@@ -22,7 +22,7 @@ Country, region and city can be missing for some addresses; the popup then says 
 
 ## Use it
 
-1. [Get a free API key](https://www.ipwho.org/free-plan?utm_source=firefox-addon&utm_medium=extension) from IPWho.org. The Free plan has no credit card and allows commercial use.
+1. [Get a free API key](https://www.ipwho.org/free-plan?utm_source=firefox-addon&utm_medium=extension) from IPWho.org. The Free plan needs no credit card and allows commercial use.
 2. Install the add-on, open its **Settings** page and paste your key.
 3. Open any website, click the toolbar button.
 

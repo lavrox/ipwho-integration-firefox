@@ -22,7 +22,7 @@ It is a small add-on with one popup and one settings page:
 - Plain "Not available" when an address has no country or city, with a short explanation
 - Nothing is sent until you click the button, and private or local addresses are never sent
 
-Setup: get a free API key at https://www.ipwho.org/free-plan (the Free plan has no credit card and allows commercial use), open the add-on's Settings and paste it. The key is stored in your browser profile only and is sent only to api.ipwho.org.
+Setup: get a free API key at https://www.ipwho.org/free-plan (the Free plan needs no credit card and allows commercial use), open the add-on's Settings and paste it. The key is stored in your browser profile only and is sent only to api.ipwho.org.
 
 What is sent: the site's IP address (or an address you type in the lookup box) and your API key, to api.ipwho.org, when you click the button or press Look up. Not sent: the page address, hostname, page content or history.
 
@@ -42,7 +42,7 @@ Homepage: https://ipwho.org
 Privacy policy (listing field): https://lavrox.com/legal/privacy-policy, plus the repository's PRIVACY.md (text can be pasted into the listing's privacy field)
 
 ## Release notes 0.1.0
-First release. Shows the IP address, country, city, ASN and network of the site in the current tab, using your own IPWho.org API key.
+First release. Shows the IP address, country, city, ASN and network of the site in the current tab, using your own IPWho.org API key. Says plainly when a site is behind a well-known CDN, and has a "Look up any IP" box for any public IPv4 or IPv6 address.
 
 ## Notes to reviewer (Mozilla)
 - Needs an IPWho.org API key to show results; a test key for review is to be supplied by IPWho.org at submission.

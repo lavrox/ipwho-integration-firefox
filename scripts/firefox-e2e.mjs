@@ -109,7 +109,7 @@ try {
 
   // 1. no key saved yet
   let t = await open("https://example.com/");
-  check("no key: one line, free-plan line, 'Get a free API key' button and 'I have a key' link", /Add your IPWho\.org API key/.test(t) && /No key yet\? The Free plan has no credit card and allows commercial use\./.test(t) && /Get a free API key/.test(t) && /I have a key/.test(t), JSON.stringify(t));
+  check("no key: one line, free-plan line, 'Get a free API key' button and 'I have a key' link", /Add your IPWho\.org API key/.test(t) && /No key yet\? The Free plan needs no credit card and allows commercial use\./.test(t) && /Get a free API key/.test(t) && /I have a key/.test(t), JSON.stringify(t));
   const cta = await evalJs("const a = document.querySelector('a.cta'); return a ? {href: a.href, target: a.target, rel: a.rel, label: a.textContent} : null");
   check("no key: button goes to the free sign-up in a new tab, with utm tags", cta && cta.href === FREE && cta.target === "_blank" && /noopener/.test(cta.rel) && cta.label === "Get a free API key", JSON.stringify(cta));
   check("no key: the quiet footer link is hidden", (await evalJs("return document.getElementById('getkey').hidden")) === true);
@@ -153,7 +153,7 @@ try {
   check("box: a public IP gives full location, no CDN note, no 'resolves for this site' note", /^76\.102\.11\.203\n/.test(t) && /Country\nUnited States \(US\)/.test(t) && /ASN\nAS7922/.test(t) && !/CDN/.test(t) && !/resolves for this site/.test(t), JSON.stringify(t));
   t = await typeLookup("  2606:4700:4700::1111 ");
   await shot("popup-box-cdn.png");
-  check("box: a Cloudflare IPv6 gets the CDN note for an address", /This address belongs to a CDN \(Cloudflare\), not to a website's own server\./.test(t) && /Not available for this CDN address/.test(t), JSON.stringify(t));
+  check("box: a Cloudflare IPv6 gets the CDN note for an address", /This address is on a CDN's network \(Cloudflare\)\. If a website uses it, the site's origin server can't be shown\./.test(t) && /Not available for this CDN address/.test(t), JSON.stringify(t));
   t = await typeLookup("10.1.2.3");
   check("box: private IP refused, nothing sent", /^10\.1\.2\.3 is a private or local address\. Nothing was sent to IPWho\.org\.$/.test(t), JSON.stringify(t));
   t = await typeLookup("example.com");

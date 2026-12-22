@@ -37,7 +37,7 @@ test("IP literal and reserved-range detection", () => {
   assert.ok(isIpLiteral("2606:4700:4700::1111"));
   assert.ok(!isIpLiteral("example.com"));
   assert.ok(!isIpLiteral("999.1.1.1"));
-  for (const ip of ["10.1.2.3", "127.0.0.1", "192.168.0.9", "172.16.0.1", "172.31.255.255", "169.254.1.1", "100.64.0.1", "0.0.0.0", "224.0.0.1", "203.0.113.5", "::1", "::", "fe80::1", "fd12:3456::1", "ff02::1", "2001:db8::1", "::ffff:127.0.0.1", "::ffff:7f00:1", "::ffff:192.168.1.1", "fec0::1", "::10.0.0.1", "::7f00:1", "64:ff9b::a00:1", "64:ff9b::7f00:1", "64:ff9b:1::a00:1", "2002:a00:1::1", "2002:c0a8:1::1", "100::1", "3fff::1", "3fff:fff::1", "4000::1", "1::1"]) {
+  for (const ip of ["10.1.2.3", "127.0.0.1", "192.168.0.9", "172.16.0.1", "172.31.255.255", "169.254.1.1", "100.64.0.1", "0.0.0.0", "224.0.0.1", "203.0.113.5", "::1", "::", "fe80::1", "fd12:3456::1", "ff02::1", "2001:db8::1", "::ffff:127.0.0.1", "::ffff:7f00:1", "::ffff:192.168.1.1", "2001:2::1", "2001:10::1", "2001:20::1", "2001:0:1::1", "192.88.99.1", "fec0::1", "::10.0.0.1", "::7f00:1", "64:ff9b::a00:1", "64:ff9b::7f00:1", "64:ff9b:1::a00:1", "2002:a00:1::1", "2002:c0a8:1::1", "100::1", "3fff::1", "3fff:fff::1", "4000::1", "1::1"]) {
     assert.ok(isReservedIp(ip), ip);
   }
   for (const ip of ["8.8.8.8", "1.1.1.1", "172.32.0.1", "100.63.255.255", "2606:4700:4700::1111", "2a00:1450:4001::200e", "::ffff:8.8.8.8", "64:ff9b::808:808", "2002:808:808::1", "3fff:1000::1", "2001:4860:4860::8888"]) {
@@ -193,4 +193,13 @@ test("normaliseTypedIp accepts IP addresses only, with tolerance for spaces and 
   // private addresses parse as IPs; the popup refuses to send them
   assert.equal(normaliseTypedIp("10.0.0.1"), "10.0.0.1");
   assert.ok(isReservedIp("10.0.0.1"));
+});
+
+test("IPv4 with leading zeros is refused (octal ambiguity)", () => {
+  for (const bad of ["012.1.1.1", "08.8.8.8", "1.01.1.1", "1.1.1.001", "00.1.1.1"]) {
+    assert.equal(normaliseTypedIp(bad), null, bad);
+    assert.ok(!isIpLiteral(bad), bad);
+  }
+  assert.equal(normaliseTypedIp("10.0.0.1"), "10.0.0.1");
+  assert.equal(normaliseTypedIp("0.0.0.0"), "0.0.0.0");
 });

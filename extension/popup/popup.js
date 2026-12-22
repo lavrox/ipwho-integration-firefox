@@ -72,7 +72,7 @@ function show(heading, d, { site }) {
     const banner = note(
       site
         ? `This site's address belongs to a CDN (${cdn}), so its origin server can't be shown. Showing the CDN address your browser resolves for it.`
-        : `This address belongs to a CDN (${cdn}), not to a website's own server.`,
+        : `This address is on a CDN's network (${cdn}). If a website uses it, the site's origin server can't be shown.`,
     );
     banner.className = "banner";
     app.append(banner);
@@ -136,7 +136,7 @@ export async function activeTabUrl() {
 }
 
 const NO_KEY_TEXT = "Add your IPWho.org API key to see where this site is hosted.";
-const FREE_PLAN_TEXT = "No key yet? The Free plan has no credit card and allows commercial use.";
+const FREE_PLAN_TEXT = "No key yet? The Free plan needs no credit card and allows commercial use.";
 
 /** No key saved: one line, a "Get a free API key" button (new tab) and a small "I have a key" link. */
 function noKeyMessage(text = NO_KEY_TEXT) {
@@ -179,32 +179,67 @@ async function savedKey() {
   return apiKey && String(apiKey).trim() ? String(apiKey).trim() : null;
 }
 
-/** Look one public IP up (cache first) and show it. `site` is true when the IP came from a tab's hostname. */
-async function lookupAndShow(heading, ip, apiKey, site) {
+/**
+ * Every lookup (tab or typed) takes a ticket first. Only the newest ticket may draw, so a slow older
+ * lookup can never overwrite a newer result.
+ */
+let run = 0;
+
+/** Lookups in flight, by IP, so a double submit (or a typed IP equal to the tab's) sends one request. */
+const inflight = new Map();
+
+function lookupOnce(ip, apiKey) {
+  let p = inflight.get(ip);
+  if (!p) {
+    p = lookupIp(ip, apiKey).finally(() => inflight.delete(ip));
+    inflight.set(ip, p);
+  }
+  return p;
+}
+
+/** Look one public IP up (cache first) and show it, unless a newer lookup has started. `site` is true when the IP came from a tab's hostname. */
+async function lookupAndShow(heading, ip, apiKey, site, live) {
   const hit = await cached(ip);
+  if (!live()) return;
   if (hit) {
     show(heading, hit, { site });
     return;
   }
   try {
-    const value = await lookupIp(ip, apiKey);
+    const value = await lookupOnce(ip, apiKey);
     await remember(ip, value);
-    show(heading, value, { site });
+    if (live()) show(heading, value, { site });
   } catch (err) {
-    message(err && err.message ? err.message : "Something went wrong with the lookup.", { error: true });
+    if (live()) message(err && err.message ? err.message : "Something went wrong with the lookup.", { error: true });
   }
 }
 
+const SOMETHING_WRONG = "Something went wrong. Close the popup and try again.";
+
 export async function main(getUrl = activeTabUrl) {
+  const mine = ++run;
+  const live = () => mine === run;
+  try {
+    await mainSteps(getUrl, live);
+  } catch {
+    if (live()) message(SOMETHING_WRONG, { error: true });
+  }
+}
+
+async function mainSteps(getUrl, live) {
   await purgeExpired();
+  if (!live()) return;
   const apiKey = await savedKey();
+  if (!live()) return;
   if (!apiKey) {
     noKeyMessage();
     return;
   }
   showQuietLink(true);
 
-  const host = hostFromUrl(await getUrl());
+  const url = await getUrl();
+  if (!live()) return;
+  const host = hostFromUrl(url);
   if (!host) {
     message("Open a website (http or https) in this tab to see where its server is.");
     return;
@@ -220,6 +255,7 @@ export async function main(getUrl = activeTabUrl) {
     } catch {
       ip = null;
     }
+    if (!live()) return;
     if (!ip) {
       message(`Could not work out an IP address for ${host}.`, { error: true });
       return;
@@ -232,38 +268,42 @@ export async function main(getUrl = activeTabUrl) {
     return;
   }
 
-  await lookupAndShow(host, ip, apiKey, host !== ip);
+  await lookupAndShow(host, ip, apiKey, host !== ip, live);
 }
 
 /** The "Look up any IP" box: public IP addresses only, typed by the user. */
-async function lookupTyped(raw) {
+export async function lookupTyped(raw) {
+  const mine = ++run;
+  const live = () => mine === run;
   const ip = normaliseTypedIp(raw);
-  if (!ip) {
-    message(raw.trim() ? "That is not an IP address. Type an IPv4 or IPv6 address." : "Type an IPv4 or IPv6 address.", { error: true });
-    return;
-  }
-  if (isReservedIp(ip)) {
-    message(`${ip} is a private or local address. Nothing was sent to IPWho.org.`);
-    return;
-  }
+  // Read the key first: with no key, every outcome keeps the "Get a free API key" button on screen.
   const apiKey = await savedKey();
+  if (!live()) return;
+  let problem = null;
+  if (!ip) problem = raw && raw.trim() ? "That is not an IP address. Type an IPv4 or IPv6 address." : "Type an IPv4 or IPv6 address.";
+  else if (isReservedIp(ip)) problem = `${ip} is a private or local address. Nothing was sent to IPWho.org.`;
   if (!apiKey) {
-    noKeyMessage("Add your IPWho.org API key to look up an address.");
+    noKeyMessage(problem ?? "Add your IPWho.org API key to look up an address.");
     return;
   }
   showQuietLink(true);
+  if (problem) {
+    message(problem, { error: !ip });
+    return;
+  }
   message("Looking up…");
-  await lookupAndShow(ip, ip, apiKey, false);
+  await lookupAndShow(ip, ip, apiKey, false, live);
 }
 
 document.getElementById("manual").addEventListener("submit", (e) => {
   e.preventDefault();
-  lookupTyped(document.getElementById("ip").value).catch(() =>
-    message("Something went wrong. Close the popup and try again.", { error: true }),
-  );
+  const mineBefore = run;
+  lookupTyped(document.getElementById("ip").value).catch(() => {
+    if (run >= mineBefore) message(SOMETHING_WRONG, { error: true });
+  });
 });
 
 // Not reached by unit tests: they import lib/lookup.js, never this file.
 if (typeof browser !== "undefined" && browser.storage) {
-  main().catch(() => message("Something went wrong. Close the popup and try again.", { error: true }));
+  main().catch(() => message(SOMETHING_WRONG, { error: true }));
 }
