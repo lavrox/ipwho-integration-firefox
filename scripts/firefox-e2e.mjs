@@ -29,7 +29,18 @@ const LAST = `if (typeof browser !== "undefined" && browser.storage) {
   main().catch(() => message(SOMETHING_WRONG, { error: true }));
 }`;
 if (!src.includes(LAST)) throw new Error("popup.js entry block changed; update the e2e swap");
-writeFileSync(popupPath, src.replace(LAST, "main(async () => new URLSearchParams(location.search).get(\"u\")).catch(() => message(SOMETHING_WRONG, { error: true }));"));
+// Cloudflare location: the popup normally asks the ACTIVE tab (activeTab grant from a toolbar click, which
+// cannot be scripted). Here it asks an ordinary tab that is already open on the site, which needs a host
+// permission, so the test copy's manifest gets one for the two Cloudflare sites tested. The code that runs
+// in the tab (coloFromTab -> traceInPage) is the real one.
+const SWAP = `main(async () => new URLSearchParams(location.search).get("u"), async (host) => { const tabs = await browser.tabs.query({ url: "https://" + host + "/*" }); return tabs.length ? coloFromTab(tabs[0].id) : null; }).catch(() => message(SOMETHING_WRONG, { error: true }));`;
+writeFileSync(popupPath, src.replace(LAST, SWAP));
+const mf = JSON.parse(readFileSync(join(extCopy, "manifest.json"), "utf8"));
+mf.host_permissions.push("https://www.ipwho.org/*", "https://example.com/*");
+writeFileSync(join(extCopy, "manifest.json"), JSON.stringify(mf, null, 2));
+// This run's own public IP, as Cloudflare sees it, only to prove it never reaches the popup or storage.
+const EGRESS = (/^ip=(.+)$/m.exec(await (await fetch("https://www.ipwho.org/cdn-cgi/trace")).text()) ?? [])[1];
+if (!EGRESS) throw new Error("could not read this host's own IP for the leak check");
 
 const results = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok, detail }); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  -> " + detail : ""}`); };
@@ -53,6 +64,7 @@ async function finish(code) {
   gd.kill();
   rmSync(work, { recursive: true, force: true });
   const text = JSON.stringify(results) + gdLog;
+  if (EGRESS && JSON.stringify(results).includes(EGRESS)) { console.error("OWN IP FOUND IN OUTPUT"); process.exit(4); }
   if (text.includes(KEY)) { console.error("KEY FOUND IN OUTPUT"); process.exit(3); }
   writeFileSync(join(outDir, "e2e-results.json"), JSON.stringify(results, null, 2));
   process.exit(code);
@@ -144,6 +156,19 @@ try {
   check("CDN site: shows 'Location: Not available for this CDN address', ASN and network", /Location\nNot available for this CDN address\nASN\nAS13335\nNetwork\nCloudflare, Inc\./.test(t) && !/Country/.test(t) && !/no location for this address/.test(t), JSON.stringify(t));
   await shot("popup-cdn.png");
 
+  // Cloudflare location (PoP): needs a real tab on the site, which stays open while the popup tab is read.
+  await goExt("https://www.ipwho.org/");
+  await sleep(4000);
+  t = await open("https://www.ipwho.org/");
+  await shot("popup-cloudflare-pop.png");
+  const popLine = /Served from Cloudflare's (?:([A-Za-z .'-]+) \(([A-Z]{3})\)|([A-Z]{3})) location\. This is the CDN location you reached, not the site's own server\./.exec(t);
+  check("Cloudflare site: one line names the Cloudflare location reached", !!popLine, JSON.stringify(popLine && popLine[0]));
+  check("Cloudflare site: the line sits under the CDN note, above the rows", /belongs to a CDN \(Cloudflare\)[^\n]*\n\nServed from Cloudflare's [^\n]*\n\nIP address\n/.test(t), JSON.stringify(t));
+  check("Cloudflare site: this host's own IP is not on screen", !t.includes(EGRESS) && !/colo=|ip=|loc=|uag=/.test(t));
+  t = await open("https://example.com/");
+  await shot("popup-cloudflare-pop-no-tab.png");
+  check("a Cloudflare site with no open tab to ask: no extra line, nothing broken", /CDN \(Cloudflare\)/.test(t) && !/Served from/.test(t), JSON.stringify(t));
+
   t = await open("https://example.com/");
   check("second hostname resolved and shown as CDN", /example\.com/.test(t) && /CDN \(Cloudflare\)/.test(t) && /AS\d+/.test(t), JSON.stringify(t));
 
@@ -164,6 +189,8 @@ try {
   const cache = await call("POST", S("/execute/sync"), { script: "return browser.storage.session.get(null).then(r => Object.keys(r))", args: [] }).catch((e) => "n/a " + e.message);
   check("results cached in storage.session only", Array.isArray(cache) && cache.length >= 3 && cache.every((k) => k.startsWith("ip:")), JSON.stringify(cache));
   const local = await call("POST", S("/execute/sync"), { script: "return browser.storage.local.get(null).then(r => Object.keys(r))", args: [] }).catch((e) => "n/a");
+  const allStored = JSON.stringify([cache, await call("POST", S("/execute/sync"), { script: "return Promise.all([browser.storage.session.get(null), browser.storage.local.get(null)]).then(r => JSON.stringify(r))", args: [] }).catch(() => "")]);
+  check("neither storage area holds this host's IP, a colo line or any trace text", !allStored.includes(EGRESS) && !/colo|cdn-cgi/i.test(allStored));
   check("storage.local holds only the key", JSON.stringify(local) === JSON.stringify(["apiKey"]), JSON.stringify(local));
 
   t = await open("http://192.168.1.10:8080/admin");

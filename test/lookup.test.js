@@ -132,7 +132,7 @@ test("isFresh honours the ten minute window", () => {
 test("manifest: Manifest V3, minimal permissions, no remote code", () => {
   const m = JSON.parse(readFileSync("extension/manifest.json", "utf8"));
   assert.equal(m.manifest_version, 3);
-  assert.deepEqual([...m.permissions].sort(), ["activeTab", "dns", "storage"]);
+  assert.deepEqual([...m.permissions].sort(), ["activeTab", "dns", "scripting", "storage"]);
   assert.deepEqual(m.host_permissions, ["https://api.ipwho.org/*"]);
   assert.ok(!m.content_scripts && !m.background && !m.web_accessible_resources);
   assert.ok(!m.content_security_policy);

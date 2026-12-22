@@ -30,7 +30,7 @@ Each time you open the popup, or use the lookup box, it makes at most one lookup
 
 ## What is sent, and where
 
-See [PRIVACY.md](PRIVACY.md). In short: only the IP address (the site's, or the one you type), plus your own API key in the `X-API-Key` header, goes to `api.ipwho.org`, and only when you click the button or use the lookup box.
+See [PRIVACY.md](PRIVACY.md). In short: only the IP address (the site's, or the one you type), plus your own API key in the `X-API-Key` header, goes to `api.ipwho.org`, and only when you click the button or use the lookup box. For a site on Cloudflare the add-on also makes one request to that same site (its public `/cdn-cgi/trace` page) to read the Cloudflare location code, and discards the rest of the reply.
 
 ## Permissions
 
@@ -38,10 +38,11 @@ See [PRIVACY.md](PRIVACY.md). In short: only the IP address (the site's, or the 
 |---|---|
 | `activeTab` | Read the address of the tab you clicked the button on, only at that moment. |
 | `dns` | Ask Firefox for the IP address of that site's hostname. |
+| `scripting` | Cloudflare sites only: run one small function in the tab you clicked on, to read the site's public Cloudflare trace page for the Cloudflare location. It works only on the tab you clicked, through `activeTab`; the add-on has no host permission for other sites. |
 | `storage` | Keep your API key (and a 10 minute in-memory result cache). |
 | `https://api.ipwho.org/*` | Call the IPWho.org API. |
 
-No content scripts, no background page, no remote code.
+No declared content scripts, no background page, no remote code.
 
 ## Known limits
 
