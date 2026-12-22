@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IPWho.org Server Location: Settings</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main>
+    <h1>IPWho.org Server Location</h1>
+    <form id="form">
+      <label for="key">Your IPWho.org API key</label>
+      <input id="key" name="key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key">
+      <div class="actions">
+        <button type="submit">Save</button>
+        <button type="button" id="clear">Remove key</button>
+        <span id="status" role="status"></span>
+      </div>
+    </form>
+    <p>Do not have a key? <a href="https://ipwho.org" target="_blank" rel="noopener">Get one at IPWho.org</a>.</p>
+    <h2>What is sent, and where</h2>
+    <ul>
+      <li>When you click the toolbar button, the add-on asks your browser to resolve the current site's hostname, as it does when loading the page.</li>
+      <li>It then sends <strong>only that IP address</strong>, with your API key in the <code>X-API-Key</code> header, to <code>api.ipwho.org</code> to get the location and network. The page address, the page content and your history are not sent.</li>
+      <li>Nothing is sent until you click the button. Private and local addresses are never sent.</li>
+      <li>Your key is stored in this browser profile only, unencrypted, like other add-on settings. It is not synced and not sent anywhere except in that header. Use the key for this add-on only, and remove it here if you stop using it.</li>
+      <li>The last results are kept in memory for 10 minutes and are cleared when you close the browser.</li>
+    </ul>
+  </main>
+  <script type="module" src="options.js"></script>
+</body>
+</html>
