@@ -4,6 +4,10 @@
 export const API_BASE = "https://api.ipwho.org";
 // Ask the API for location and network only. The security block is never requested.
 export const FIELD_FILTER = "geoLocation,connection";
+// The live site's own "Get a free API key" button points at /free-plan (never the paid /signup).
+// The utm parameters let IPWho.org count visits that came from this add-on.
+export const FREE_KEY_URL = "https://www.ipwho.org/free-plan?utm_source=firefox-addon&utm_medium=extension";
+export const FREE_KEY_LABEL = "Get a free API key";
 export const CACHE_TTL_MS = 10 * 60 * 1000;
 
 /** Hostname of an http(s) page URL, or null for anything else (about:, moz-extension:, file: ...). */
@@ -25,6 +29,8 @@ const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 export function parseIPv4(text) {
   const m = IPV4.exec(text);
   if (!m) return null;
+  // "012.1.1.1" is read as octal by many parsers (10.1.1.1), so leading zeros are refused outright.
+  if (m.slice(1).some((p) => p.length > 1 && p.startsWith("0"))) return null;
   const parts = m.slice(1).map(Number);
   return parts.every((n) => n <= 255) ? parts : null;
 }
@@ -49,6 +55,14 @@ export function parseIPv6(text) {
   return out.length === 8 && out.every((n) => !Number.isNaN(n)) ? out : null;
 }
 
+/** What the user typed in the "Look up any IP" box as an IP address, or null. Brackets and spaces are tolerated. */
+export function normaliseTypedIp(raw) {
+  if (typeof raw !== "string") return null;
+  let t = raw.trim();
+  if (t.startsWith("[") && t.endsWith("]")) t = t.slice(1, -1);
+  return isIpLiteral(t) ? t : null;
+}
+
 export function isIpLiteral(text) {
   return parseIPv4(text) !== null || parseIPv6(text) !== null;
 }
@@ -64,6 +78,7 @@ function isReservedV4([a, b, c]) {
     (a === 172 && b >= 16 && b <= 31) ||
     (a === 192 && b === 168) ||
     (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+    (a === 192 && b === 88 && c === 99) || // deprecated 6to4 relay anycast
     (a === 198 && (b === 18 || b === 19)) ||
     (a === 198 && b === 51 && c === 100) ||
     (a === 203 && b === 0 && c === 113)
@@ -87,6 +102,7 @@ export function isReservedIp(text) {
   // Only global unicast (2000::/3) can be public; everything else is reserved:
   // ::/96, fc00::/7, fe80::/10, fec0::/10, ff00::/8, 100::/64, 64:ff9b:1::/48 and so on.
   if ((g[0] & 0xe000) !== 0x2000) return true;
+  if (g[0] === 0x2001 && g[1] < 0x0200) return true; // 2001::/23: Teredo, benchmarking, ORCHID, documentation and other special-purpose blocks
   if (g[0] === 0x2001 && g[1] === 0x0db8) return true; // documentation
   if (g[0] === 0x3fff && (g[1] & 0xf000) === 0) return true; // 3fff::/20 documentation
   if (g[0] === 0x2002) return isReservedV4([g[1] >> 8, g[1] & 255, g[2] >> 8, g[2] & 255]); // 6to4
@@ -117,6 +133,7 @@ export function toDisplay(ip, body) {
     countryCode: clean(geo.countryCode),
     region: clean(geo.region),
     city: clean(geo.city),
+    asnNumber: asn,
     asn: asn === null ? null : `AS${asn}`,
     network: clean(net.asn_org) ?? clean(net.isp) ?? clean(net.org),
   };

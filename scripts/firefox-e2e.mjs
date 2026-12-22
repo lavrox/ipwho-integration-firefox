@@ -26,10 +26,10 @@ cpSync("extension", extCopy, { recursive: true });
 const popupPath = join(extCopy, "popup/popup.js");
 const src = readFileSync(popupPath, "utf8");
 const LAST = `if (typeof browser !== "undefined" && browser.storage) {
-  main().catch(() => message("Something went wrong. Close the popup and try again.", { error: true }));
+  main().catch(() => message(SOMETHING_WRONG, { error: true }));
 }`;
 if (!src.includes(LAST)) throw new Error("popup.js entry block changed; update the e2e swap");
-writeFileSync(popupPath, src.replace(LAST, "main(async () => new URLSearchParams(location.search).get(\"u\")).catch(() => message(\"Something went wrong. Close the popup and try again.\", { error: true }));"));
+writeFileSync(popupPath, src.replace(LAST, "main(async () => new URLSearchParams(location.search).get(\"u\")).catch(() => message(SOMETHING_WRONG, { error: true }));"));
 
 const results = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok, detail }); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  -> " + detail : ""}`); };
@@ -94,9 +94,29 @@ try {
   const open = async (u) => { await goExt(`${base}/popup/popup.html?u=${encodeURIComponent(u)}`); return waitText(); };
   const shot = async (name) => writeFileSync(join(outDir, name), Buffer.from(await call("GET", S("/screenshot")), "base64"));
 
+  const evalJs = (script, ...args) => call("POST", S("/execute/sync"), { script, args });
+  const typeLookup = async (value) => {
+    const before = await text();
+    const box = (await call("POST", S("/element"), { using: "css selector", value: "#ip" }))[E];
+    await call("POST", S(`/element/${box}/clear`), {});
+    if (value) await call("POST", S(`/element/${box}/value`), { text: value });
+    const go = (await call("POST", S("/element"), { using: "css selector", value: "#manual button" }))[E];
+    await call("POST", S(`/element/${go}/click`), {});
+    for (let i = 0; i < 60; i++) { await sleep(250); const t = await text(); if (t && t !== before && !/^Looking up/.test(t)) return t; }
+    return text();
+  };
+  const FREE = "https://www.ipwho.org/free-plan?utm_source=firefox-addon&utm_medium=extension";
+
   // 1. no key saved yet
   let t = await open("https://example.com/");
-  check("no key: asks for a key and offers Settings", /Add your IPWho\.org API key/.test(t) && /Open Settings/.test(t), JSON.stringify(t));
+  check("no key: one line, free-plan line, 'Get a free API key' button and 'I have a key' link", /Add your IPWho\.org API key/.test(t) && /No key yet\? The Free plan needs no credit card\./.test(t) && /Get a free API key/.test(t) && /I have a key/.test(t), JSON.stringify(t));
+  const cta = await evalJs("const a = document.querySelector('a.cta'); return a ? {href: a.href, target: a.target, rel: a.rel, label: a.textContent} : null");
+  check("no key: button goes to the free sign-up in a new tab, with utm tags", cta && cta.href === FREE && cta.target === "_blank" && /noopener/.test(cta.rel) && cta.label === "Get a free API key", JSON.stringify(cta));
+  check("no key: the quiet footer link is hidden", (await evalJs("return document.getElementById('getkey').hidden")) === true);
+  await shot("popup-no-key.png");
+  t = await typeLookup("76.102.11.203");
+  await shot("popup-box-no-key.png");
+  check("no key: the lookup box shows the same free-key button", /Add your IPWho\.org API key to look up an address\./.test(t) && /Get a free API key/.test(t), JSON.stringify(t));
 
   // 2. save the key through the real options page
   await goExt(`${base}/options/options.html`);
@@ -113,20 +133,36 @@ try {
 
   // 3. the sites
   t = await open("http://76.102.11.203/");
+  check("key saved: quiet 'Get a free API key' link is shown, no button, same target", (await evalJs("const a = document.querySelector('#getkey a'); return !document.getElementById('getkey').hidden && !document.querySelector('a.cta') && a.href + '|' + a.target")) === FREE + "|_blank");
+  t = await open("http://76.102.11.203/");
   await shot("popup-ip-literal.png");
   check("IP literal: full location and network shown", /76\.102\.11\.203/.test(t) && /United States \(US\)/.test(t) && /Region\s+California/.test(t) && /City\s+Los Altos/.test(t) && /AS7922/.test(t) && /Comcast/.test(t) && !/resolves for this site/.test(t), JSON.stringify(t));
 
   t = await open("https://ipwho.org/");
   await shot("popup-hostname-nulls.png");
-  check("hostname resolved by browser.dns.resolve and looked up", /ipwho\.org/.test(t) && /AS\d+/.test(t) && /IP address\s+\S+/.test(t), JSON.stringify(t));
-  check("null country and city: 'Not available' plus a plain explanation", /Country\s+Not available/.test(t) && /City\s+Not available/.test(t) && /no location for this address/.test(t), JSON.stringify(t));
-  
+  check("CDN site: leads with the plain CDN note, no origin claim", /^ipwho\.org\n\nThis site's address belongs to a CDN \(Cloudflare\), so its origin server can't be shown\. Showing the CDN address your browser resolves for it\./.test(t) && /IP address\n\d+\.\d+\.\d+\.\d+/.test(t), JSON.stringify(t));
+  check("CDN site: shows 'Location: Not available for this CDN address', ASN and network", /Location\nNot available for this CDN address\nASN\nAS13335\nNetwork\nCloudflare, Inc\./.test(t) && !/Country/.test(t) && !/no location for this address/.test(t), JSON.stringify(t));
+  await shot("popup-cdn.png");
 
   t = await open("https://example.com/");
-  check("second hostname resolved and shown", /example\.com/.test(t) && /AS\d+/.test(t), JSON.stringify(t));
+  check("second hostname resolved and shown as CDN", /example\.com/.test(t) && /CDN \(Cloudflare\)/.test(t) && /AS\d+/.test(t), JSON.stringify(t));
+
+  // typed addresses
+  t = await typeLookup("76.102.11.203");
+  await shot("popup-box-result.png");
+  check("box: a public IP gives full location, no CDN note, no 'resolves for this site' note", /^76\.102\.11\.203\n/.test(t) && /Country\nUnited States \(US\)/.test(t) && /ASN\nAS7922/.test(t) && !/CDN/.test(t) && !/resolves for this site/.test(t), JSON.stringify(t));
+  t = await typeLookup("  2606:4700:4700::1111 ");
+  await shot("popup-box-cdn.png");
+  check("box: a Cloudflare IPv6 gets the CDN note for an address", /This address is on a CDN's network \(Cloudflare\)\. If a website uses it, the site's origin server can't be shown\./.test(t) && /Not available for this CDN address/.test(t), JSON.stringify(t));
+  t = await typeLookup("10.1.2.3");
+  check("box: private IP refused, nothing sent", /^10\.1\.2\.3 is a private or local address\. Nothing was sent to IPWho\.org\.$/.test(t), JSON.stringify(t));
+  t = await typeLookup("example.com");
+  check("box: a hostname is refused with a plain message", /^That is not an IP address\. Type an IPv4 or IPv6 address\.$/.test(t), JSON.stringify(t));
+  t = await typeLookup("");
+  check("box: empty input gets a plain message", /^Type an IPv4 or IPv6 address\.$/.test(t), JSON.stringify(t));
 
   const cache = await call("POST", S("/execute/sync"), { script: "return browser.storage.session.get(null).then(r => Object.keys(r))", args: [] }).catch((e) => "n/a " + e.message);
-  check("results cached in storage.session only", Array.isArray(cache) && cache.length >= 2 && cache.every((k) => k.startsWith("ip:")), JSON.stringify(cache));
+  check("results cached in storage.session only", Array.isArray(cache) && cache.length >= 3 && cache.every((k) => k.startsWith("ip:")), JSON.stringify(cache));
   const local = await call("POST", S("/execute/sync"), { script: "return browser.storage.local.get(null).then(r => Object.keys(r))", args: [] }).catch((e) => "n/a");
   check("storage.local holds only the key", JSON.stringify(local) === JSON.stringify(["apiKey"]), JSON.stringify(local));
 

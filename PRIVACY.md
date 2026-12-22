@@ -1,18 +1,22 @@
 # Privacy note: IPWho.org Server Location (Firefox add-on)
 
-*Version 0.1.0, 22 December 2026.*
+*Version 0.1.0 (updated 22 December 2026).*
 
 ## What the add-on does with data
 
-When, and only when, you click the toolbar button:
+When, and only when, you click the toolbar button or use the "Look up any IP" box:
 
-1. It reads the address of the tab you are on (using `activeTab`). That address stays inside your browser. It is not sent anywhere.
+1. For the toolbar button, it reads the address of the tab you are on (using `activeTab`). That address stays inside your browser. It is not sent anywhere.
 2. If the site is a name rather than an IP address, it asks Firefox to resolve the hostname (`browser.dns.resolve`), a name lookup like the one Firefox makes when it loads a page. It uses your browser's DNS settings, including DNS over HTTPS if you use it.
 3. It sends **one request to `https://api.ipwho.org/ip/<ip address>`** containing:
-   - the site's IP address,
+   - the IP address (the site's, or the one you type in the lookup box),
    - your IPWho.org API key, in the `X-API-Key` header.
    No cookies are sent, and no referrer. The page address, hostname, page content, tab title and browsing history are **not** sent.
-4. It shows the location and network fields from the reply (IP, country, region, city, ASN, network name). It asks the API for location and network data only.
+4. It shows the location and network fields from the reply (IP, country, region, city, ASN, network name). It asks the API for location and network data only. If the ASN in the reply belongs to a well-known CDN (a short list built into the add-on, no extra request), the popup says so.
+
+**"Look up any IP" box.** Whatever public IP address you type is sent to `api.ipwho.org` in the same way, with your key. Anything that is not an IP address is refused, and private, local and reserved addresses are never sent. Nothing is sent as you type, only when you press "Look up".
+
+**"Get a free API key" links.** They open `https://www.ipwho.org/free-plan` in a new tab, only when you click them. The link carries `utm_source=firefox-addon&utm_medium=extension` so IPWho.org can count visits that came from this add-on. The add-on itself sends nothing.
 
 Private, local, loopback and reserved addresses are never sent.
 
@@ -31,7 +35,7 @@ The IP addresses you look up and your API key go to the IPWho.org API, run by La
 
 The manifest declares two required categories under `data_collection_permissions`:
 
-- `browsingActivity`: the IP addresses of sites you look up are sent to IPWho.org.
+- `browsingActivity`: the IP addresses of sites you look up (and any address you type) are sent to IPWho.org.
 - `authenticationInfo`: your IPWho.org API key is sent to IPWho.org to authorise the request.
 
 ## Contact

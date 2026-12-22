@@ -10,10 +10,18 @@
   <main id="app" aria-live="polite">
     <p class="muted">Looking up…</p>
   </main>
+  <form id="manual">
+    <label for="ip">Look up any IP</label>
+    <div class="field">
+      <input id="ip" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="IPv4 or IPv6 address">
+      <button type="submit">Look up</button>
+    </div>
+  </form>
   <footer>
     <span>Location data by <a href="https://ipwho.org" target="_blank" rel="noopener">IPWho.org</a></span>
     <a id="settings" href="#">Settings</a>
   </footer>
+  <p id="getkey" class="quiet" hidden><a href="https://www.ipwho.org/free-plan?utm_source=firefox-addon&amp;utm_medium=extension" target="_blank" rel="noopener">Get a free API key</a></p>
   <script type="module" src="popup.js"></script>
 </body>
 </html>
